@@ -19,6 +19,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 - The server listens on `127.0.0.1:1994` instead of every network interface, so other machines can no longer read or edit the open Figma file through it.
 - `/rpc` rejects requests whose `Content-Type` is not `application/json` (HTTP 415). Web pages can no longer trigger tools with a cross-site `text/plain` POST.
+- The plugin and follower processes must present a pairing token: on `/ws` as `?token=`, on `/rpc` as `Authorization: Bearer`. A web page can no longer connect to `/ws` and take the plugin's place. **Breaking:** update the Figma plugin, paste the token from `figma-mcp-go token` into it once, and restart every running server process.
 
 ## Before this fork
 

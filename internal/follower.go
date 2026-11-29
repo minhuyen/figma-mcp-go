@@ -17,12 +17,14 @@ var followerLogger = log.New(os.Stderr, "[follower] ", 0)
 // Follower proxies MCP tool calls to the leader via HTTP /rpc.
 type Follower struct {
 	leaderURL string
+	token     string
 	client    *http.Client
 }
 
 // NewFollower creates a Follower pointed at the given leader base URL.
-func NewFollower(leaderURL string) *Follower {
+func NewFollower(leaderURL, token string) *Follower {
 	return &Follower{
+		token:     token,
 		leaderURL: leaderURL,
 		client: &http.Client{
 			// 35s > 30s bridge timeout — gives the leader time to time out first
@@ -52,6 +54,7 @@ func (f *Follower) Send(ctx context.Context, tool string, nodeIDs []string, para
 		return BridgeResponse{}, fmt.Errorf("new request: %w", err)
 	}
 	req.Header.Set("Content-Type", "application/json")
+	req.Header.Set("Authorization", "Bearer "+f.token)
 
 	resp, err := f.client.Do(req)
 	if err != nil {

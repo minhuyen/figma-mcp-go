@@ -454,9 +454,32 @@ figma.on("selectionchange", () => {
   sendStatus();
 });
 
+// The pairing token is stored per user in clientStorage (only plugin main code
+// can reach it) and handed to the UI, which presents it to the server.
+const TOKEN_KEY = "pairingToken";
+
+const sendToken = async () => {
+  const token = await figma.clientStorage.getAsync(TOKEN_KEY);
+  figma.ui.postMessage({ type: "token", token: typeof token === "string" ? token : "" });
+};
+
 figma.ui.onmessage = async (message) => {
   if (message.type === "ui-ready") {
     sendStatus();
+    return;
+  }
+  if (message.type === "get-token") {
+    await sendToken();
+    return;
+  }
+  if (message.type === "save-token") {
+    try {
+      await figma.clientStorage.setAsync(TOKEN_KEY, String(message.token || ""));
+    } catch (err) {
+      figma.ui.postMessage({ type: "token", token: "", error: `Could not save the token: ${err instanceof Error ? err.message : String(err)}` });
+      return;
+    }
+    await sendToken();
     return;
   }
   if (message.type === "server-request") {

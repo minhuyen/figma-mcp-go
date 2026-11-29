@@ -64,6 +64,13 @@ Watch the video:
 1. In Figma Desktop: **Plugins → Development → Import plugin from manifest**
 2. Select `manifest.json` in the [plugin.zip](https://github.com/minhuyen/figma-mcp-go/releases)
 3. Run the plugin inside any Figma file
+4. The first time, the plugin asks for a pairing token. Print it with the command below and paste it in; the plugin remembers it.
+
+```sh
+npx -y @uyen.do/figma-mcp-go token
+```
+
+The token is created on first run and stored in your user config directory (`~/Library/Application Support/figma-mcp-go/token` on macOS, `~/.config/figma-mcp-go/token` on Linux, `%AppData%\figma-mcp-go\token` on Windows). Only the plugin and your own server processes hold it, so web pages and other users on the machine cannot drive Figma through the server. Delete the file to rotate it, then paste the new token into the plugin. If the plugin rejects a token you just pasted, compare the fingerprint the `token` command prints with the one in your MCP client's server log; if they differ, the two run with different home or config directories.
 
 ---
 

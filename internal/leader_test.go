@@ -39,7 +39,7 @@ func nonLoopbackIPv4(t *testing.T) string {
 
 func TestLeaderIsReachableOnlyFromLoopback(t *testing.T) {
 	port := freePort(t)
-	l := NewLeader(port, "test")
+	l := NewLeader(port, "test", testToken)
 	if err := l.Start(); err != nil {
 		t.Fatal(err)
 	}
@@ -59,7 +59,7 @@ func TestLeaderIsReachableOnlyFromLoopback(t *testing.T) {
 }
 
 func TestRPCRequiresJSONContentType(t *testing.T) {
-	l := NewLeader(0, "test")
+	l := NewLeader(0, "test", testToken)
 	body := `{"tool":"get_metadata"}`
 	cases := []struct {
 		contentType string
@@ -90,13 +90,13 @@ func TestRPCRequiresJSONContentType(t *testing.T) {
 // pass the Content-Type check.
 func TestFollowerReachesLoopbackLeaderViaLocalhost(t *testing.T) {
 	port := freePort(t)
-	l := NewLeader(port, "test")
+	l := NewLeader(port, "test", testToken)
 	if err := l.Start(); err != nil {
 		t.Fatal(err)
 	}
 	defer l.Stop()
 
-	f := NewFollower(fmt.Sprintf("http://localhost:%d", port))
+	f := NewFollower(fmt.Sprintf("http://localhost:%d", port), testToken)
 	ctx := context.Background()
 	if !f.Ping(ctx) {
 		t.Fatal("follower could not ping the leader via localhost")
