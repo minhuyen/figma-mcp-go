@@ -98,6 +98,22 @@ Watch the video:
 | `get_screenshot` | Base64 image export of any node |
 | `save_screenshots` | Export images to disk (server-side, no API call) |
 
+### Edit
+
+These tools change the open Figma file.
+
+| Tool | Description |
+|------|-------------|
+| `set_text` | Replace the text of one TEXT node, keeping its fonts and styles |
+| `find_replace_text` | Find and replace text in every TEXT node under a node or on the current page (literal or regex) |
+| `import_image` | Place an image as a new rectangle, or fill an existing shape with it |
+
+`import_image` accepts base64 data or a URL under `http://localhost:8765/`. The plugin may only fetch from that origin, so to import a large image without pasting base64 into the chat, serve its folder there first:
+
+```sh
+python3 -m http.server 8765 --bind 127.0.0.1
+```
+
 ---
 
 ## Contributing
