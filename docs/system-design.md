@@ -17,7 +17,7 @@ flowchart LR
   end
   subgraph Leader["figma-mcp-go process (leader)"]
     T1[MCP tools] --> N1[Node] --> B[Bridge]
-    H["HTTP :1994<br/>/ws /ping /rpc"]
+    H["HTTP 127.0.0.1:1994<br/>/ws /ping /rpc"]
   end
   subgraph Follower["figma-mcp-go process (follower)"]
     T2[MCP tools] --> N2[Node] --> F[Follower client]
@@ -162,14 +162,16 @@ The npm package carries no binary. Its `postinstall` script picks the archive fo
 
 ## Security considerations
 
-The server trusts anything that can reach port 1994. This was acceptable when every tool was read-only; with the edit tools it matters more.
+None of the endpoints (`/ws`, `/rpc`, `/ping`) are authenticated; the server relies on who can reach the port. Since the edit tools exist, reaching it means being able to change the open file.
 
-- **Listens on all interfaces.** The leader binds `:1994`, not `127.0.0.1:1994`, so other machines on the same network can reach `/rpc` and `/ws` unless a firewall blocks them. Through `/rpc` they can read the whole open file and run the edit tools.
-- **No authentication** on `/ws`, `/rpc` or `/ping`.
-- **No origin check on `/ws`** (`InsecureSkipVerify: true`). Any web page open in a browser on the same machine can open a WebSocket to it. Because a new connection replaces the old one, such a page would take the plugin's place and receive the requests meant for it.
-- **`/rpc` accepts cross-site POSTs.** The handler parses the body as JSON whatever the `Content-Type`, so a web page can send a `text/plain` POST, which browsers send without a CORS preflight. The page cannot read the response, but edit tools would still run.
+| Threat | Status |
+|--------|--------|
+| Another machine on the network calls `/rpc` or `/ws` | **Blocked.** The leader listens on `127.0.0.1:1994` only. |
+| A web page triggers a tool through `/rpc` | **Blocked.** `/rpc` returns 415 unless `Content-Type` is `application/json`. That content type forces a CORS preflight, which the server never approves, and browsers only send `text/plain` or form POSTs cross-site without one. |
+| A web page connects to `/ws` | **Open.** The WebSocket accepts any origin (`InsecureSkipVerify: true`). Because a new connection replaces the old one, a page open in a browser on the same machine could take the plugin's place and receive the requests meant for it. |
+| Another local process or user calls the endpoints | **Open.** Anything running on the machine can reach loopback. |
 
-Possible fixes, in order of effort: bind `127.0.0.1`; require `Content-Type: application/json` on `/rpc`, which forces a preflight the server never approves; check the `Origin` header on `/ws` against what the Figma plugin iframe sends; add a shared secret between leader, followers and plugin.
+Checking the `Origin` header on `/ws` would not close the open web-page case. Figma plugin iframes have a `null` origin, and any web page can also get a `null` origin through a sandboxed iframe. Closing it needs a shared secret: the server generates a token, the plugin presents it when connecting, and followers present it on `/rpc`.
 
 ## Known limitations
 
