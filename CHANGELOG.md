@@ -6,6 +6,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+## [0.2.1] - 2026-11-29
+
 ### Changed
 
 - npm releases are published through npm trusted publishing (OIDC from GitHub Actions) instead of a stored npm token, and carry a provenance attestation linking the package to the workflow run that built it.
@@ -34,5 +36,6 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 Forked from `vkhanhqui/figma-mcp-go`, which provided the leader/follower server, the WebSocket bridge to the Figma plugin, and 14 read-only tools: `get_document`, `get_metadata`, `get_selection`, `get_node`, `get_nodes_info`, `get_design_context`, `scan_text_nodes`, `scan_nodes_by_types`, `get_styles`, `get_variable_defs`, `get_local_components`, `get_annotations`, `get_screenshot` and `save_screenshots`.
 
-[Unreleased]: https://github.com/minhuyen/figma-mcp-go/compare/v0.2.0...HEAD
+[Unreleased]: https://github.com/minhuyen/figma-mcp-go/compare/v0.2.1...HEAD
+[0.2.1]: https://github.com/minhuyen/figma-mcp-go/compare/v0.2.0...v0.2.1
 [0.2.0]: https://github.com/minhuyen/figma-mcp-go/releases/tag/v0.2.0
