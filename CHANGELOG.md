@@ -15,6 +15,11 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 - The npm package is now `@uyen.do/figma-mcp-go` and downloads its binary from `minhuyen/figma-mcp-go` releases. Update MCP client configs that use `npx @vkhanhqui/figma-mcp-go`.
 
+### Security
+
+- The server listens on `127.0.0.1:1994` instead of every network interface, so other machines can no longer read or edit the open Figma file through it.
+- `/rpc` rejects requests whose `Content-Type` is not `application/json` (HTTP 415). Web pages can no longer trigger tools with a cross-site `text/plain` POST.
+
 ## Before this fork
 
 Forked from `vkhanhqui/figma-mcp-go`, which provided the leader/follower server, the WebSocket bridge to the Figma plugin, and 14 read-only tools: `get_document`, `get_metadata`, `get_selection`, `get_node`, `get_nodes_info`, `get_design_context`, `scan_text_nodes`, `scan_nodes_by_types`, `get_styles`, `get_variable_defs`, `get_local_components`, `get_annotations`, `get_screenshot` and `save_screenshots`.
