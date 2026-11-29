@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 
 	"github.com/mark3labs/mcp-go/mcp"
@@ -161,7 +162,7 @@ func RegisterTools(s *server.MCPServer, node *Node) {
 		mcp.WithDescription("Export screenshots for multiple nodes and save them to the local filesystem. Returns metadata only (no base64)."),
 		mcp.WithArray("items",
 			mcp.Required(),
-			mcp.Description("List of {nodeId, outputPath, format?, scale?} objects"),
+			mcp.Description("List of {nodeId, outputPath, format?, scale?, overwrite?} objects. outputPath is relative to the server working directory, or absolute inside the working directory or the OS temp dir (/tmp). An existing file is refused unless overwrite is true."),
 		),
 		mcp.WithString("format",
 			mcp.Description("Default export format: PNG (default), SVG, JPG, or PDF"),
@@ -332,6 +333,7 @@ type saveItem struct {
 	OutputPath string `json:"outputPath"`
 	Format     string `json:"format,omitempty"`
 	Scale      float64 `json:"scale,omitempty"`
+	Overwrite  bool    `json:"overwrite,omitempty"`
 }
 
 type saveResult struct {
@@ -429,7 +431,7 @@ func saveScreenshotItem(ctx context.Context, node *Node, item saveItem, index in
 		return saveResult{Index: index, NodeID: item.NodeID, OutputPath: resolvedPath, Error: err.Error()}
 	}
 
-	bytes, err := writeBase64(export.Base64, resolvedPath)
+	bytes, err := writeBase64(export.Base64, resolvedPath, item.Overwrite)
 	if err != nil {
 		return saveResult{Index: index, NodeID: item.NodeID, OutputPath: resolvedPath, Error: err.Error()}
 	}
@@ -472,7 +474,7 @@ func extractScreenshotExport(data interface{}) (screenshotExport, error) {
 	return wrapper.Exports[0], nil
 }
 
-func writeBase64(b64, outputPath string) (int, error) {
+func writeBase64(b64, outputPath string, overwrite bool) (int, error) {
 	data, err := base64.StdEncoding.DecodeString(b64)
 	if err != nil {
 		return 0, fmt.Errorf("base64 decode: %w", err)
@@ -480,10 +482,16 @@ func writeBase64(b64, outputPath string) (int, error) {
 	if err := os.MkdirAll(filepath.Dir(outputPath), 0755); err != nil {
 		return 0, fmt.Errorf("mkdir: %w", err)
 	}
-	f, err := os.OpenFile(outputPath, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0644)
+	flags := os.O_WRONLY | os.O_CREATE
+	if overwrite {
+		flags |= os.O_TRUNC
+	} else {
+		flags |= os.O_EXCL
+	}
+	f, err := os.OpenFile(outputPath, flags, 0644)
 	if err != nil {
 		if os.IsExist(err) {
-			return 0, fmt.Errorf("file already exists at outputPath: %s", outputPath)
+			return 0, fmt.Errorf("file already exists at outputPath: %s (set overwrite to true to replace it)", outputPath)
 		}
 		return 0, err
 	}
@@ -492,13 +500,80 @@ func writeBase64(b64, outputPath string) (int, error) {
 	return n, err
 }
 
+// resolveOutputPath turns an outputPath into the file to write.
+//
+// A relative path is joined to workDir and must stay inside it. An absolute path
+// is used as-is, but only when it lies inside workDir or the OS temp dir, so a
+// scratch export can go to /tmp without being rewritten under the project, and
+// the tool still cannot write anywhere on the disk.
 func resolveOutputPath(outputPath, workDir string) (string, error) {
-	resolved := filepath.Join(workDir, outputPath)
-	rel, err := filepath.Rel(workDir, resolved)
-	if err != nil || strings.HasPrefix(rel, "..") || filepath.IsAbs(rel) {
-		return "", fmt.Errorf("outputPath must be inside the working directory: %s", workDir)
+	if !filepath.IsAbs(outputPath) {
+		resolved := filepath.Join(workDir, outputPath)
+		if !isInside(workDir, resolved) {
+			return "", fmt.Errorf("outputPath must be inside the working directory: %s", workDir)
+		}
+		return resolved, nil
 	}
-	return resolved, nil
+
+	resolved := filepath.Clean(outputPath)
+	target := canonicalPath(resolved)
+	roots := allowedAbsoluteRoots(workDir)
+	for _, root := range roots {
+		if isInside(canonicalPath(root), target) {
+			return resolved, nil
+		}
+	}
+	return "", fmt.Errorf("absolute outputPath %s is outside the allowed roots: %s", outputPath, strings.Join(roots, ", "))
+}
+
+// allowedAbsoluteRoots lists where an absolute outputPath may point: the working
+// directory and the OS temp dir (plus /tmp and /private/tmp on macOS, where
+// os.TempDir is a /var/folders path that agents rarely use).
+func allowedAbsoluteRoots(workDir string) []string {
+	roots := []string{workDir, os.TempDir()}
+	if runtime.GOOS == "darwin" {
+		roots = append(roots, "/tmp", "/private/tmp")
+	}
+	seen := make(map[string]bool, len(roots))
+	unique := roots[:0]
+	for _, r := range roots {
+		r = filepath.Clean(r)
+		if !seen[r] {
+			seen[r] = true
+			unique = append(unique, r)
+		}
+	}
+	return unique
+}
+
+// isInside reports whether path is root or below it, by path elements (so
+// /a/proj-evil is not inside /a/proj).
+func isInside(root, path string) bool {
+	rel, err := filepath.Rel(root, path)
+	if err != nil || filepath.IsAbs(rel) {
+		return false
+	}
+	return rel != ".." && !strings.HasPrefix(rel, ".."+string(filepath.Separator))
+}
+
+// canonicalPath resolves symlinks in the longest existing prefix of path and
+// appends the rest unchanged, so a file that does not exist yet still compares
+// correctly (/tmp vs /private/tmp, /var vs /private/var) and a symlink inside an
+// allowed root cannot lead out of it.
+func canonicalPath(path string) string {
+	path = filepath.Clean(path)
+	var rest []string
+	for p := path; ; p = filepath.Dir(p) {
+		if real, err := filepath.EvalSymlinks(p); err == nil {
+			parts := append([]string{real}, rest...)
+			return filepath.Join(parts...)
+		}
+		parent := filepath.Dir(p)
+		if parent == p {
+			return path
+		}
+		rest = append([]string{filepath.Base(p)}, rest...)
+	}
 }
 
 func inferFormat(path string) string {
