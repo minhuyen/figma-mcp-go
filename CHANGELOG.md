@@ -1,0 +1,22 @@
+# Changelog
+
+All notable changes to this project are documented here.
+
+The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html). Tool names and their arguments are the public API: renaming or removing one is a breaking change.
+
+## [Unreleased]
+
+### Added
+
+- Edit tools that change the open Figma file: `set_text`, `find_replace_text` (literal or regex) and `import_image` (base64, or a URL under `http://localhost:8765/`).
+- Release archives now include `plugin.zip` with the Figma plugin's `manifest.json`, `code.js` and `ui.html`.
+
+### Changed
+
+- The npm package is now `@uyen.do/figma-mcp-go` and downloads its binary from `minhuyen/figma-mcp-go` releases. Update MCP client configs that use `npx @vkhanhqui/figma-mcp-go`.
+
+## Before this fork
+
+Forked from `vkhanhqui/figma-mcp-go`, which provided the leader/follower server, the WebSocket bridge to the Figma plugin, and 14 read-only tools: `get_document`, `get_metadata`, `get_selection`, `get_node`, `get_nodes_info`, `get_design_context`, `scan_text_nodes`, `scan_nodes_by_types`, `get_styles`, `get_variable_defs`, `get_local_components`, `get_annotations`, `get_screenshot` and `save_screenshots`.
+
+[Unreleased]: https://github.com/minhuyen/figma-mcp-go/commits/main

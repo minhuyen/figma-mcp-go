@@ -10,7 +10,7 @@ const binaryPath = path.join(__dirname, binaryName);
 
 if (!existsSync(binaryPath)) {
   process.stderr.write(
-    '[figma-mcp-go] Binary not found. Try reinstalling: npm install @vkhanhqui/figma-mcp-go\n'
+    '[figma-mcp-go] Binary not found. Try reinstalling: npm install @uyen.do/figma-mcp-go\n'
   );
   process.exit(1);
 }

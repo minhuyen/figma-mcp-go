@@ -45,6 +45,9 @@ jobs:
             done
           done
 
+      - name: Package Figma plugin
+        run: zip -j dist/plugin.zip plugin/manifest.json plugin/code.js plugin/ui.html
+
       - name: Create GitHub release
         uses: softprops/action-gh-release@v2
         with:
