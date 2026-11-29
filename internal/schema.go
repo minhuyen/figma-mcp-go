@@ -3,6 +3,7 @@ package internal
 import (
 	"fmt"
 	"regexp"
+	"strings"
 )
 
 // nodeIDPattern matches Figma node IDs: colon-separated integers e.g. "4029:12345"
@@ -92,9 +93,74 @@ func ValidateRPC(tool string, nodeIDs []string, params map[string]interface{}) s
 				return "types must be a non-empty array"
 			}
 		}
+
+	case "set_text":
+		nodeID, _ := params["nodeId"].(string)
+		if nodeID == "" {
+			return "nodeId is required"
+		}
+		if !ValidNodeID(nodeID) {
+			return fmt.Sprintf("nodeId must use colon format e.g. 4029:12345, got: %s", nodeID)
+		}
+		if _, ok := params["text"].(string); !ok {
+			return "text is required"
+		}
+
+	case "find_replace_text":
+		if find, _ := params["find"].(string); find == "" {
+			return "find is required and must not be empty"
+		}
+		if msg := optionalNodeID(params, "nodeId"); msg != "" {
+			return msg
+		}
+		if flags, ok := params["regexFlags"].(string); ok && strings.Trim(flags, "gimsuy") != "" {
+			return fmt.Sprintf("regexFlags may only contain g, i, m, s, u, y, got: %s", flags)
+		}
+
+	case "import_image":
+		data, _ := params["imageData"].(string)
+		if data == "" {
+			return "imageData is required"
+		}
+		// The plugin manifest only lets the plugin fetch from this origin.
+		if strings.HasPrefix(data, "http://") || strings.HasPrefix(data, "https://") {
+			if !strings.HasPrefix(data, imageServerOrigin+"/") {
+				return fmt.Sprintf("imageData URL must start with %s/ (the only origin the plugin may fetch), got: %s", imageServerOrigin, data)
+			}
+		}
+		if msg := optionalNodeID(params, "parentId"); msg != "" {
+			return msg
+		}
+		if mode, ok := params["scaleMode"].(string); ok && !validScaleMode(mode) {
+			return fmt.Sprintf("scaleMode must be FILL, FIT, CROP, or TILE, got: %s", mode)
+		}
+		for _, key := range []string{"width", "height"} {
+			if v, ok := params[key].(float64); ok && v <= 0 {
+				return fmt.Sprintf("%s must be greater than 0", key)
+			}
+		}
 	}
 
 	return ""
+}
+
+// imageServerOrigin is the only HTTP origin plugin/manifest.json allows besides the bridge.
+const imageServerOrigin = "http://localhost:8765"
+
+func optionalNodeID(params map[string]interface{}, key string) string {
+	id, ok := params[key].(string)
+	if !ok || id == "" || ValidNodeID(id) {
+		return ""
+	}
+	return fmt.Sprintf("%s must use colon format e.g. 4029:12345, got: %s", key, id)
+}
+
+func validScaleMode(m string) bool {
+	switch m {
+	case "FILL", "FIT", "CROP", "TILE":
+		return true
+	}
+	return false
 }
 
 func validExportFormat(f string) bool {

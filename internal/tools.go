@@ -14,8 +14,8 @@ import (
 	"github.com/mark3labs/mcp-go/server"
 )
 
-// RegisterTools registers all 14 MCP tools on the server.
-// All tools are read-only. No write/create/delete tools are implemented.
+// RegisterTools registers all MCP tools on the server: 14 read-only tools and
+// 3 edit tools (set_text, find_replace_text, import_image) that change the document.
 func RegisterTools(s *server.MCPServer, node *Node) {
 	// ── Document & Selection ─────────────────────────────────────────────
 
@@ -172,6 +172,61 @@ func RegisterTools(s *server.MCPServer, node *Node) {
 	), func(ctx context.Context, req mcp.CallToolRequest) (*mcp.CallToolResult, error) {
 		return executeSaveScreenshots(ctx, node, req)
 	})
+
+	// ── Edit (these change the Figma document) ───────────────────────────
+
+	s.AddTool(mcp.NewTool("set_text",
+		mcp.WithDescription("Replace all characters of one TEXT node. Keeps the node's existing fonts and styles."),
+		mcp.WithString("nodeId",
+			mcp.Required(),
+			mcp.Description("TEXT node ID in colon format e.g. '4029:12345'"),
+		),
+		mcp.WithString("text",
+			mcp.Required(),
+			mcp.Description("New text content (may be empty)"),
+		),
+	), makeEditHandler(node, "set_text", "nodeId", "text"))
+
+	s.AddTool(mcp.NewTool("find_replace_text",
+		mcp.WithDescription("Find and replace text in every TEXT node under a node, or on the current page. Returns each changed node with its text before and after."),
+		mcp.WithString("find",
+			mcp.Required(),
+			mcp.Description("Text to find. Matched literally unless useRegex is true."),
+		),
+		mcp.WithString("replace",
+			mcp.Description("Replacement text (default empty). With useRegex, $1 etc. refer to capture groups."),
+		),
+		mcp.WithString("nodeId",
+			mcp.Description("Optional root node ID, colon format. Defaults to the current page."),
+		),
+		mcp.WithBoolean("useRegex",
+			mcp.Description("Treat find as a JavaScript regular expression (default false)"),
+		),
+		mcp.WithString("regexFlags",
+			mcp.Description("JavaScript regex flags when useRegex is true (default 'g'). Include 'g' to replace every match."),
+		),
+	), makeEditHandler(node, "find_replace_text", "find", "replace", "nodeId", "useRegex", "regexFlags"))
+
+	s.AddTool(mcp.NewTool("import_image",
+		mcp.WithDescription("Place an image in Figma. Creates a rectangle filled with the image inside parentId (or the current page); if parentId is a shape such as a rectangle, fills that shape instead. For large images, serve the file at "+imageServerOrigin+" and pass its URL instead of base64."),
+		mcp.WithString("imageData",
+			mcp.Required(),
+			mcp.Description("Base64 image (PNG, JPG or GIF; a data: prefix is allowed) or a URL under "+imageServerOrigin+"/"),
+		),
+		mcp.WithString("parentId",
+			mcp.Description("Optional parent frame, or a shape to fill, colon format. Defaults to the current page."),
+		),
+		mcp.WithString("name",
+			mcp.Description("Name of the new rectangle (default 'Image')"),
+		),
+		mcp.WithNumber("x", mcp.Description("X position of the new rectangle (default 0)")),
+		mcp.WithNumber("y", mcp.Description("Y position of the new rectangle (default 0)")),
+		mcp.WithNumber("width", mcp.Description("Width of the new rectangle (default 200)")),
+		mcp.WithNumber("height", mcp.Description("Height of the new rectangle (default 200)")),
+		mcp.WithString("scaleMode",
+			mcp.Description("How the image fits: FILL (default), FIT, CROP, or TILE"),
+		),
+	), makeEditHandler(node, "import_image", "imageData", "parentId", "name", "x", "y", "width", "height", "scaleMode"))
 }
 
 // RegisterPrompts registers MCP prompts on the server.
@@ -208,6 +263,25 @@ func RegisterPrompts(s *server.MCPServer) {
 func makeHandler(node *Node, command string, nodeIDs []string, params map[string]interface{}) func(context.Context, mcp.CallToolRequest) (*mcp.CallToolResult, error) {
 	return func(ctx context.Context, _ mcp.CallToolRequest) (*mcp.CallToolResult, error) {
 		resp, err := node.Send(ctx, command, nodeIDs, params)
+		return renderResponse(resp, err)
+	}
+}
+
+// makeEditHandler forwards the named arguments as params. It validates them
+// first, so bad input never reaches the plugin even when this process is the
+// leader (the leader's /rpc validation only covers follower calls).
+func makeEditHandler(node *Node, command string, keys ...string) func(context.Context, mcp.CallToolRequest) (*mcp.CallToolResult, error) {
+	return func(ctx context.Context, req mcp.CallToolRequest) (*mcp.CallToolResult, error) {
+		params := map[string]interface{}{}
+		for _, k := range keys {
+			if v, ok := req.Params.Arguments[k]; ok && v != nil {
+				params[k] = v
+			}
+		}
+		if msg := ValidateRPC(command, nil, params); msg != "" {
+			return mcp.NewToolResultError(msg), nil
+		}
+		resp, err := node.Send(ctx, command, nil, params)
 		return renderResponse(resp, err)
 	}
 }
