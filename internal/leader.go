@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"io"
 	"log"
+	"mime"
 	"net"
 	"net/http"
 	"os"
@@ -45,7 +46,9 @@ func (l *Leader) GetBridge() *Bridge {
 // Start binds the port and begins serving. Returns an error immediately
 // if the port is already in use (EADDRINUSE → caller detects another leader).
 func (l *Leader) Start() error {
-	ln, err := net.Listen("tcp", fmt.Sprintf(":%d", l.port))
+	// Loopback only: the plugin and followers run on this machine, and the
+	// endpoints have no authentication, so other hosts must not reach them.
+	ln, err := net.Listen("tcp", fmt.Sprintf("127.0.0.1:%d", l.port))
 	if err != nil {
 		return err // includes EADDRINUSE
 	}
@@ -98,6 +101,13 @@ func (l *Leader) handleWS(w http.ResponseWriter, r *http.Request) {
 func (l *Leader) handleRPC(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
+		return
+	}
+	// Browsers send text/plain and form POSTs cross-site without a CORS
+	// preflight. Requiring JSON forces a preflight, which this server never
+	// approves, so web pages cannot trigger tools through /rpc.
+	if mt, _, _ := mime.ParseMediaType(r.Header.Get("Content-Type")); mt != "application/json" {
+		l.sendJSON(w, http.StatusUnsupportedMediaType, RPCResponse{Error: "Content-Type must be application/json"})
 		return
 	}
 
