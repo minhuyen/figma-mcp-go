@@ -6,6 +6,11 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+### Changed
+
+- npm releases are published through npm trusted publishing (OIDC from GitHub Actions) instead of a stored npm token, and carry a provenance attestation linking the package to the workflow run that built it.
+- The release workflow uses `actions/checkout@v7`, `actions/setup-go@v7`, `actions/setup-node@v7` (Node 24) and `softprops/action-gh-release@v3`, all on the Node 24 Actions runtime.
+
 ## [0.2.0] - 2026-11-29
 
 ### Added

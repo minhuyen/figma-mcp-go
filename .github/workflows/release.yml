@@ -6,15 +6,16 @@ on:
       - 'v*'
 
 permissions:
-  contents: write
+  contents: write # create the GitHub release
+  id-token: write # npm trusted publishing (OIDC); no npm token is stored
 
 jobs:
   release:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
-      - uses: actions/setup-go@v5
+      - uses: actions/setup-go@v7
         with:
           go-version-file: go.mod
 
@@ -49,21 +50,27 @@ jobs:
         run: zip -j dist/plugin.zip plugin/manifest.json plugin/code.js plugin/ui.html
 
       - name: Create GitHub release
-        uses: softprops/action-gh-release@v2
+        uses: softprops/action-gh-release@v3
         with:
           files: dist/*
           generate_release_notes: true
 
-      - uses: actions/setup-node@v4
+      # Trusted publishing needs npm >= 11.5.1 and Node >= 22.14. check-latest
+      # avoids an older Node 24 cached on the runner (24.0 ships npm 11.3).
+      - uses: actions/setup-node@v7
         with:
-          node-version: '20'
+          node-version: '24'
+          check-latest: true
           registry-url: 'https://registry.npmjs.org'
+          package-manager-cache: false
 
       - name: Publish to npm
         working-directory: npm
         env:
-          NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
           VERSION: ${{ steps.version.outputs.value }}
+        # Authenticates through the trusted publisher configured on npmjs.com for
+        # this repo and release.yml; provenance is attached automatically.
         run: |
+          npm --version
           npm version "$VERSION" --no-git-tag-version --allow-same-version
           npm publish --access public
