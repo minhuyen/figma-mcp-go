@@ -124,7 +124,104 @@ const isInsideInstance = (node) => {
   return false;
 };
 
-const DUPLICATE_TARGET_TYPES = ["PAGE", "FRAME", "GROUP", "SECTION", "COMPONENT"];
+const CONTAINER_TARGET_TYPES = ["PAGE", "FRAME", "GROUP", "SECTION", "COMPONENT"];
+const SECTION_PARENT_TYPES = ["PAGE", "SECTION"];
+
+const pageOf = (node) => {
+  let n = node;
+  while (n && n.type !== "PAGE") n = n.parent;
+  return n;
+};
+
+const isSameOrAncestor = (node, other) => {
+  for (let n = other; n; n = n.parent) if (n.id === node.id) return true;
+  return false;
+};
+
+const canvasXY = (node) => ({ x: node.absoluteTransform[0][2], y: node.absoluteTransform[1][2] });
+
+// With documentAccess "dynamic-page", a page other than the current one must be
+// loaded before nodes are added to it.
+const loadPageOf = async (node) => {
+  const page = pageOf(node);
+  if (page && page !== figma.currentPage) await page.loadAsync();
+};
+
+// The container that duplicate_nodes / move_nodes put nodes into, loaded and checked.
+const resolveTarget = async (parentId) => {
+  const target = await figma.getNodeByIdAsync(parentId);
+  if (!target) throw new Error(`Node not found: ${parentId}`);
+  if (!CONTAINER_TARGET_TYPES.includes(target.type)) {
+    throw new Error(`parentId ${parentId} is ${target.type}; it must be one of ${CONTAINER_TARGET_TYPES.join(", ")}`);
+  }
+  if (isInsideInstance(target)) throw new Error(`parentId ${parentId} is inside an instance`);
+  await loadPageOf(target);
+  return target;
+};
+
+// A node that move_nodes / create_section may reparent.
+const checkMovable = (node, id) => {
+  if (!node) throw new Error(`Node not found: ${id}`);
+  if (node.type === "DOCUMENT" || node.type === "PAGE") throw new Error(`Node ${id} is a ${node.type} and cannot be moved`);
+  if (isInsideInstance(node)) throw new Error(`Node ${id} is inside an instance and cannot be moved`);
+};
+
+// Remembers where each node was so a failed call can put them back. Figma deletes a
+// group when its last child leaves, so a node can lose its old parent; failed() names
+// those nodes in the error instead of hiding that they stayed moved.
+const moveLog = () => {
+  const entries = [];
+  return {
+    record(node) {
+      entries.push({ node, parent: node.parent, index: node.parent.children.indexOf(node), x: node.x, y: node.y });
+    },
+    failed(error) {
+      const stranded = [];
+      for (const e of entries.reverse()) {
+        if (e.node.removed) continue;
+        if (e.parent.removed) {
+          stranded.push(e.node.id);
+          continue;
+        }
+        e.parent.insertChild(Math.min(e.index, e.parent.children.length), e.node);
+        e.node.x = e.x;
+        e.node.y = e.y;
+      }
+      const message = error instanceof Error ? error.message : String(error);
+      if (stranded.length === 0) return error;
+      return new Error(`${message}; could not put back ${stranded.join(", ")} (their old group was deleted when emptied)`);
+    },
+  };
+};
+
+// Append node to target. On the same page it keeps its place on the canvas; on another
+// page it keeps its x/y. Measuring after the append also handles groups, whose children
+// use the group's parent's coordinates.
+const reparent = (node, target) => {
+  const samePage = pageOf(node) === pageOf(target);
+  const before = samePage ? canvasXY(node) : null;
+  const { x, y } = node;
+  target.appendChild(node);
+  if (samePage) {
+    const after = canvasXY(node);
+    node.x += before.x - after.x;
+    node.y += before.y - after.y;
+  } else {
+    node.x = x;
+    node.y = y;
+  }
+};
+
+const placement = (node) => ({
+  id: node.id,
+  name: node.name,
+  type: node.type,
+  parentId: node.parent ? node.parent.id : null,
+  x: node.x,
+  y: node.y,
+  width: node.width,
+  height: node.height,
+});
 
 const handleRequest = async (request) => {
   try {
@@ -468,15 +565,7 @@ const handleRequest = async (request) => {
           if (node.type === "PAGE" && moves) throw new Error(`Node ${id} is a PAGE: parentId and offsets are not allowed`);
           sources.push(node);
         }
-        let target = null;
-        if (params.parentId) {
-          target = await figma.getNodeByIdAsync(params.parentId);
-          if (!target) throw new Error(`Node not found: ${params.parentId}`);
-          if (!DUPLICATE_TARGET_TYPES.includes(target.type)) {
-            throw new Error(`parentId ${params.parentId} is ${target.type}; it must be one of ${DUPLICATE_TARGET_TYPES.join(", ")}`);
-          }
-          if (isInsideInstance(target)) throw new Error(`parentId ${params.parentId} is inside an instance`);
-        }
+        const target = params.parentId ? await resolveTarget(params.parentId) : null;
 
         // Figma can still refuse a step (e.g. an instance placed inside its own component);
         // remove the copies made so far so the file is left as it was.
@@ -507,6 +596,109 @@ const handleRequest = async (request) => {
           height: copy.height,
         }));
         return { type: request.type, requestId: request.requestId, data: { count: results.length, copies: results } };
+      }
+
+      case "create_section": {
+        const params = request.params || {};
+        const ids = Array.isArray(params.nodeIds) ? params.nodeIds : [];
+        const num = (key) => (typeof params[key] === "number" ? params[key] : undefined);
+
+        // Check every input before changing anything.
+        const target = params.parentId ? await figma.getNodeByIdAsync(params.parentId) : figma.currentPage;
+        if (!target) throw new Error(`Node not found: ${params.parentId}`);
+        if (!SECTION_PARENT_TYPES.includes(target.type)) {
+          throw new Error(`parentId ${params.parentId} is ${target.type}; a section can only go into ${SECTION_PARENT_TYPES.join(" or ")}`);
+        }
+        await loadPageOf(target);
+        const nodes = [];
+        for (const id of ids) {
+          const node = await figma.getNodeByIdAsync(id);
+          checkMovable(node, id);
+          if (pageOf(node) !== pageOf(target)) throw new Error(`Node ${id} is on another page than the new section`);
+          if (isSameOrAncestor(node, target)) throw new Error(`Node ${id} contains parentId ${target.id}`);
+          nodes.push(node);
+        }
+
+        // Canvas bounds of the section: the nodes plus padding, overridden by explicit values.
+        let bounds = { x: 0, y: 0, width: 400, height: 400 };
+        if (nodes.length > 0) {
+          const pad = num("padding") !== undefined ? num("padding") : 80;
+          const boxes = nodes.map((n) => n.absoluteBoundingBox || { ...canvasXY(n), width: n.width, height: n.height });
+          const minX = Math.min(...boxes.map((b) => b.x));
+          const minY = Math.min(...boxes.map((b) => b.y));
+          const maxX = Math.max(...boxes.map((b) => b.x + b.width));
+          const maxY = Math.max(...boxes.map((b) => b.y + b.height));
+          bounds = { x: minX - pad, y: minY - pad, width: maxX - minX + 2 * pad, height: maxY - minY + 2 * pad };
+        }
+        const origin = target.type === "PAGE" ? { x: 0, y: 0 } : canvasXY(target);
+
+        const section = figma.createSection();
+        const log = moveLog();
+        try {
+          section.name = typeof params.name === "string" && params.name !== "" ? params.name : "Section";
+          if (target !== section.parent) target.appendChild(section);
+          section.x = num("x") !== undefined ? num("x") : bounds.x - origin.x;
+          section.y = num("y") !== undefined ? num("y") : bounds.y - origin.y;
+          section.resizeWithoutConstraints(num("width") || Math.max(bounds.width, 1), num("height") || Math.max(bounds.height, 1));
+          for (const node of nodes) {
+            log.record(node);
+            reparent(node, section);
+          }
+        } catch (error) {
+          const failure = log.failed(error);
+          if (!section.removed && section.children.length === 0) section.remove();
+          throw failure;
+        }
+        figma.commitUndo();
+
+        return {
+          type: request.type,
+          requestId: request.requestId,
+          data: { ...placement(section), childIds: section.children.map((c) => c.id) },
+        };
+      }
+
+      case "move_nodes": {
+        const params = request.params || {};
+        const ids = Array.isArray(params.nodeIds) ? params.nodeIds : [];
+        if (ids.length === 0) throw new Error("nodeIds is required for move_nodes");
+        const hasXY = typeof params.x === "number" || typeof params.y === "number";
+        if (hasXY && ids.length !== 1) throw new Error("x and y need exactly one node in nodeIds");
+        const offsetX = typeof params.offsetX === "number" ? params.offsetX : 0;
+        const offsetY = typeof params.offsetY === "number" ? params.offsetY : 0;
+
+        // Check every input before moving anything.
+        const target = params.parentId ? await resolveTarget(params.parentId) : null;
+        const nodes = [];
+        for (const id of ids) {
+          const node = await figma.getNodeByIdAsync(id);
+          checkMovable(node, id);
+          if (target) {
+            if (isSameOrAncestor(node, target)) throw new Error(`Node ${id} cannot move into itself or its own child ${target.id}`);
+            if (node.type === "SECTION" && !SECTION_PARENT_TYPES.includes(target.type)) {
+              throw new Error(`Node ${id} is a SECTION; it can only move into ${SECTION_PARENT_TYPES.join(" or ")}, not ${target.type}`);
+            }
+          }
+          nodes.push(node);
+        }
+
+        const log = moveLog();
+        try {
+          for (const node of nodes) {
+            log.record(node);
+            if (target && node.parent !== target) reparent(node, target);
+            if (typeof params.x === "number") node.x = params.x;
+            if (typeof params.y === "number") node.y = params.y;
+            if (offsetX !== 0) node.x += offsetX;
+            if (offsetY !== 0) node.y += offsetY;
+          }
+        } catch (error) {
+          throw log.failed(error);
+        }
+        figma.commitUndo();
+
+        const moved = nodes.map(placement);
+        return { type: request.type, requestId: request.requestId, data: { count: moved.length, moved } };
       }
 
       default:

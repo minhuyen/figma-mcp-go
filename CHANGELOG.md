@@ -6,6 +6,15 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+### Added
+
+- `create_section` creates a section, either empty (`x`, `y`, `width`, `height`) or around existing nodes (`nodeIds`) like Wrap in section: the nodes move in without changing where they sit on the canvas, and the section fits their bounds plus `padding` (default 80). `parentId` may be a page or another section.
+- `move_nodes` moves nodes, sections included, into another parent (`parentId`, keeping their place on the canvas, or their x/y when the parent is on another page), to `x`/`y` (one node only), or by `offsetX`/`offsetY`. A section can only move into a page or section. If Figma refuses a step, the nodes already moved go back; the error names any node that could not, because Figma deleted its old group when the group was emptied. Keeping the canvas place assumes unrotated parents: a node moved into or out of a rotated frame can land elsewhere.
+
+### Fixed
+
+- `duplicate_nodes` loads the target page before copying into a `parentId` on another page, as the plugin's `dynamic-page` document access requires.
+
 ## [0.3.0] - 2026-11-29
 
 ### Added

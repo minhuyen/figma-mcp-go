@@ -45,6 +45,30 @@ func TestValidateRPCWriteTools(t *testing.T) {
 		{"duplicate repeated nodeId", "duplicate_nodes", map[string]interface{}{"nodeIds": []interface{}{"1:2", "1:2"}}, "more than once"},
 		{"duplicate bad parentId", "duplicate_nodes", map[string]interface{}{"nodeIds": []interface{}{"1:2"}, "parentId": "p"}, "colon format"},
 		{"duplicate non-number offset", "duplicate_nodes", map[string]interface{}{"nodeIds": []interface{}{"1:2"}, "offsetX": "10"}, "offsetX"},
+
+		{"create_section empty ok", "create_section", map[string]interface{}{}, ""},
+		{"create_section full ok", "create_section", map[string]interface{}{"name": "Flow", "x": float64(-10), "y": float64(20), "width": float64(800), "height": float64(600), "parentId": "1:2"}, ""},
+		{"create_section wrap ok", "create_section", map[string]interface{}{"nodeIds": []interface{}{"1:2", "3:4"}, "padding": float64(0)}, ""},
+		{"create_section name not string", "create_section", map[string]interface{}{"name": float64(1)}, "name"},
+		{"create_section nodeIds not array", "create_section", map[string]interface{}{"nodeIds": "1:2"}, "must be an array"},
+		{"create_section bad nodeId", "create_section", map[string]interface{}{"nodeIds": []interface{}{"1-2"}}, "colon format"},
+		{"create_section repeated nodeId", "create_section", map[string]interface{}{"nodeIds": []interface{}{"1:2", "1:2"}}, "more than once"},
+		{"create_section bad parentId", "create_section", map[string]interface{}{"parentId": "p"}, "colon format"},
+		{"create_section non-number x", "create_section", map[string]interface{}{"x": "1"}, "x must be a number"},
+		{"create_section zero width", "create_section", map[string]interface{}{"width": float64(0)}, "width"},
+		{"create_section negative padding", "create_section", map[string]interface{}{"nodeIds": []interface{}{"1:2"}, "padding": float64(-1)}, "padding"},
+
+		{"move offset ok", "move_nodes", map[string]interface{}{"nodeIds": []interface{}{"1:2", "3:4"}, "offsetX": float64(100)}, ""},
+		{"move reparent ok", "move_nodes", map[string]interface{}{"nodeIds": []interface{}{"1:2", "3:4"}, "parentId": "5:6"}, ""},
+		{"move to xy ok", "move_nodes", map[string]interface{}{"nodeIds": []interface{}{"1:2"}, "x": float64(0), "y": float64(-50)}, ""},
+		{"move missing nodeIds", "move_nodes", map[string]interface{}{"offsetX": float64(1)}, "nodeIds"},
+		{"move bad nodeId", "move_nodes", map[string]interface{}{"nodeIds": []interface{}{"x"}, "offsetX": float64(1)}, "colon format"},
+		{"move repeated nodeId", "move_nodes", map[string]interface{}{"nodeIds": []interface{}{"1:2", "1:2"}, "offsetX": float64(1)}, "more than once"},
+		{"move bad parentId", "move_nodes", map[string]interface{}{"nodeIds": []interface{}{"1:2"}, "parentId": "p"}, "colon format"},
+		{"move nothing to do", "move_nodes", map[string]interface{}{"nodeIds": []interface{}{"1:2"}}, "nothing to move"},
+		{"move xy with many nodes", "move_nodes", map[string]interface{}{"nodeIds": []interface{}{"1:2", "3:4"}, "x": float64(0)}, "exactly one"},
+		{"move x with offsetX", "move_nodes", map[string]interface{}{"nodeIds": []interface{}{"1:2"}, "x": float64(0), "offsetX": float64(1)}, "not both"},
+		{"move non-number offset", "move_nodes", map[string]interface{}{"nodeIds": []interface{}{"1:2"}, "offsetY": "1"}, "offsetY must be a number"},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
