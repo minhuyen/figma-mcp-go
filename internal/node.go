@@ -19,14 +19,16 @@ type Node struct {
 	leader   *Leader
 	follower *Follower
 	version  string
+	token    string
 }
 
 // NewNode creates a Node in the Unknown role.
-func NewNode(port int) *Node {
+func NewNode(port int, token string) *Node {
 	return &Node{
+		token:    token,
 		port:     port,
 		role:     RoleUnknown,
-		follower: NewFollower(fmt.Sprintf("http://localhost:%d", port)),
+		follower: NewFollower(fmt.Sprintf("http://localhost:%d", port), token),
 	}
 }
 
@@ -74,7 +76,7 @@ func (n *Node) BecomeLeader() error {
 		return nil
 	}
 
-	leader := NewLeader(n.port, n.version)
+	leader := NewLeader(n.port, n.version, n.token)
 	if err := leader.Start(); err != nil {
 		return err
 	}

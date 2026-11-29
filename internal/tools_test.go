@@ -11,7 +11,7 @@ import (
 
 func newTestServer() *server.MCPServer {
 	s := server.NewMCPServer("test", "dev")
-	RegisterTools(s, NewNode(0))
+	RegisterTools(s, NewNode(0, testToken))
 	return s
 }
 

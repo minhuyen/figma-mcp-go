@@ -31,6 +31,8 @@ type Bridge struct {
 	conn    *websocket.Conn
 	pending map[string]*pendingEntry
 	counter atomic.Int64
+
+	lastRejectLog time.Time // guarded by mu
 }
 
 // NewBridge creates a ready-to-use Bridge.
@@ -38,6 +40,34 @@ func NewBridge() *Bridge {
 	return &Bridge{
 		pending: make(map[string]*pendingEntry),
 	}
+}
+
+// StatusUnauthorized is the WebSocket close code sent to a client without a valid token.
+const StatusUnauthorized websocket.StatusCode = 4401
+
+// rejectLogEvery limits "rejected WebSocket" log lines: an outdated plugin
+// without a token retries every 1.5 s and would otherwise flood the log.
+const rejectLogEvery = time.Minute
+
+// Reject completes the WebSocket handshake only to close it with
+// StatusUnauthorized, so the plugin UI can tell a missing or wrong pairing
+// token apart from a server that is down. The current plugin connection is
+// left untouched.
+func (b *Bridge) Reject(w http.ResponseWriter, r *http.Request) {
+	conn, err := websocket.Accept(w, r, &websocket.AcceptOptions{InsecureSkipVerify: true})
+	if err != nil {
+		return
+	}
+	b.mu.Lock()
+	logIt := time.Since(b.lastRejectLog) >= rejectLogEvery
+	if logIt {
+		b.lastRejectLog = time.Now()
+	}
+	b.mu.Unlock()
+	if logIt {
+		bridgeLogger.Printf("rejected WebSocket from %s: invalid pairing token (an outdated or unpaired plugin; further rejections are logged at most once a minute)", r.RemoteAddr)
+	}
+	conn.Close(StatusUnauthorized, "invalid pairing token")
 }
 
 // HandleUpgrade upgrades an HTTP request to a WebSocket connection.

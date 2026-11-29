@@ -11,6 +11,7 @@ import (
 	"net"
 	"net/http"
 	"os"
+	"strings"
 )
 
 var leaderLogger = log.New(os.Stderr, "[leader] ", 0)
@@ -27,11 +28,13 @@ type Leader struct {
 	bridge  *Bridge
 	server  *http.Server
 	version string
+	token   string
 }
 
 // NewLeader creates a Leader. Call Start() to bind the port.
-func NewLeader(port int, version string) *Leader {
+func NewLeader(port int, version, token string) *Leader {
 	return &Leader{
+		token:   token,
 		port:    port,
 		bridge:  NewBridge(),
 		version: version,
@@ -93,7 +96,14 @@ func (l *Leader) handlePing(w http.ResponseWriter, r *http.Request) {
 }
 
 // handleWS upgrades the connection to WebSocket for the Figma plugin.
+// The plugin passes the pairing token as a query parameter, since browser
+// WebSockets cannot set headers. A client without it is closed before it can
+// replace the plugin's connection.
 func (l *Leader) handleWS(w http.ResponseWriter, r *http.Request) {
+	if !tokenMatches(r.URL.Query().Get("token"), l.token) {
+		l.bridge.Reject(w, r)
+		return
+	}
 	l.bridge.HandleUpgrade(w, r)
 }
 
@@ -108,6 +118,10 @@ func (l *Leader) handleRPC(w http.ResponseWriter, r *http.Request) {
 	// approves, so web pages cannot trigger tools through /rpc.
 	if mt, _, _ := mime.ParseMediaType(r.Header.Get("Content-Type")); mt != "application/json" {
 		l.sendJSON(w, http.StatusUnsupportedMediaType, RPCResponse{Error: "Content-Type must be application/json"})
+		return
+	}
+	if tok, ok := strings.CutPrefix(r.Header.Get("Authorization"), "Bearer "); !ok || !tokenMatches(tok, l.token) {
+		l.sendJSON(w, http.StatusUnauthorized, RPCResponse{Error: "invalid pairing token"})
 		return
 	}
 

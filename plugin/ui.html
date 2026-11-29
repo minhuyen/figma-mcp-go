@@ -82,6 +82,21 @@
       }
 
       .dot.connected { background: #4ade80; }
+
+      .pairing { display: none; flex-direction: column; gap: 8px; flex: 1; }
+      .pairing.visible { display: flex; }
+      .pairing p { color: #888; font-size: 11px; line-height: 1.4; }
+      .pairing code { color: #e0e0e0; }
+      .pairing-row { display: flex; gap: 6px; }
+      .pairing input {
+        flex: 1; min-width: 0; padding: 6px 8px; border-radius: 4px;
+        border: 1px solid #444; background: #2a2a2a; color: #e0e0e0; font-size: 11px;
+      }
+      .pairing button {
+        padding: 6px 10px; border-radius: 4px; border: 0;
+        background: #0d99ff; color: #fff; font-size: 11px; font-weight: 600; cursor: pointer;
+      }
+      .hidden { display: none; }
     </style>
   </head>
   <body>
@@ -96,6 +111,14 @@
           <span class="info-value" id="selection-count">0 node(s)</span>
         </div>
       </div>
+      <form class="pairing" id="pairing">
+        <p id="pairing-message">Paste the pairing token to connect.</p>
+        <p>Get it with <code>npx -y @uyen.do/figma-mcp-go token</code></p>
+        <div class="pairing-row">
+          <input id="pairing-input" type="password" placeholder="Pairing token" autocomplete="off" />
+          <button type="submit">Connect</button>
+        </div>
+      </form>
       <div class="footer">
         <a class="author" href="https://github.com/vkhanhqui/figma-mcp-go" target="_blank">
           <img src="https://avatars.githubusercontent.com/u/64468109?v=4" alt="avatar" />
@@ -110,9 +133,31 @@
     <script>
       var WS_URL = "ws://localhost:1994/ws";
       var RECONNECT_DELAY_MS = 1500;
+      var CLOSE_UNAUTHORIZED = 4401; // server rejected the pairing token
 
       var socket = null;
       var reconnectTimer = null;
+      var token = "";
+
+      function showPairing(message) {
+        document.getElementById("pairing-message").textContent = message;
+        document.getElementById("pairing").classList.add("visible");
+        document.querySelector(".info-section").classList.add("hidden");
+        document.getElementById("pairing-input").focus();
+      }
+
+      function hidePairing() {
+        document.getElementById("pairing").classList.remove("visible");
+        document.querySelector(".info-section").classList.remove("hidden");
+      }
+
+      document.getElementById("pairing").addEventListener("submit", function (event) {
+        event.preventDefault();
+        var value = document.getElementById("pairing-input").value.trim();
+        if (!value) return;
+        document.getElementById("pairing-input").value = "";
+        parent.postMessage({ pluginMessage: { type: "save-token", token: value } }, "*");
+      });
 
       function setConnected(state) {
         var dot = document.getElementById("dot");
@@ -131,16 +176,25 @@
       function connect() {
         if (socket) socket.close();
 
-        socket = new WebSocket(WS_URL);
+        var ws = new WebSocket(WS_URL + "?token=" + encodeURIComponent(token));
+        socket = ws;
 
-        socket.onopen = function () {
+        // Handlers of a socket that connect() has since replaced must do nothing.
+        ws.onopen = function () {
+          if (ws !== socket) return;
           setConnected(true);
           parent.postMessage({ pluginMessage: { type: "ui-ready" } }, "*");
         };
 
-        socket.onclose = function () {
+        ws.onclose = function (event) {
+          if (ws !== socket) return;
           setConnected(false);
           socket = null;
+          if (event.code === CLOSE_UNAUTHORIZED) {
+            // Retrying with the same token cannot succeed; wait for a new one.
+            showPairing("The server rejected the saved token. Paste the current one.");
+            return;
+          }
           if (reconnectTimer === null) {
             reconnectTimer = setTimeout(function () {
               reconnectTimer = null;
@@ -149,11 +203,12 @@
           }
         };
 
-        socket.onerror = function () {
+        ws.onerror = function () {
+          if (ws !== socket) return;
           setConnected(false);
         };
 
-        socket.onmessage = function (event) {
+        ws.onmessage = function (event) {
           try {
             var payload = JSON.parse(event.data);
             parent.postMessage({ pluginMessage: { type: "server-request", payload: payload } }, "*");
@@ -172,6 +227,21 @@
           return;
         }
 
+        if (msg.type === "token") {
+          token = msg.token || "";
+          if (!token) {
+            showPairing(msg.error || "Paste the pairing token to connect.");
+            return;
+          }
+          hidePairing();
+          if (reconnectTimer !== null) {
+            clearTimeout(reconnectTimer);
+            reconnectTimer = null;
+          }
+          connect();
+          return;
+        }
+
         if ("requestId" in msg) {
           if (socket && socket.readyState === WebSocket.OPEN) {
             socket.send(JSON.stringify(msg));
@@ -179,7 +249,8 @@
         }
       });
 
-      connect();
+      // Ask plugin main code for the saved token; its "token" reply starts the connection.
+      parent.postMessage({ pluginMessage: { type: "get-token" } }, "*");
     </script>
   </body>
 </html>

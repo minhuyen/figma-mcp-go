@@ -78,9 +78,10 @@ All messages are JSON (`internal/types.go`).
 
 | Hop | Message |
 |-----|---------|
+| Plugin connects | `ws://localhost:1994/ws?token=<pairing token>`; a bad token is closed with code 4401 |
 | Server → plugin | `{type, requestId, nodeIds?, params?}` |
 | Plugin → server | `{type, requestId, data?, error?}`, or a progress message `{requestId, progress, message}` |
-| Follower → leader | `POST /rpc {tool, nodeIds?, params?}` → `{data?, error?}` |
+| Follower → leader | `POST /rpc {tool, nodeIds?, params?}` with `Content-Type: application/json` and `Authorization: Bearer <token>` → `{data?, error?}` |
 | Health | `GET /ping` → `{status: "ok", version}` |
 
 Request IDs look like `req-HHMMSS-N`, with `N` a per-process counter. Node IDs are always `\d+:\d+` (`4029:12345`), never the hyphen form Figma uses in URLs.
@@ -113,6 +114,7 @@ stateDiagram-v2
 
 ## Plugin side
 
+- **Pairing.** `code.js` keeps the pairing token in `figma.clientStorage` (only plugin main code can reach it) and hands it to `ui.html` when the UI asks on load. Without a token, or after the server closes the socket with 4401, the UI shows a form to paste one instead of reconnecting.
 - `ui.html` owns the socket and forwards each frame to `code.js` as a `server-request`. Anything `code.js` posts back with a `requestId` goes straight onto the socket; `plugin-status` messages update the panel (file name, selection count).
 - `code.js` handles each request in one `switch` in `handleRequest`. Thrown errors become `{error}` responses, so a failing tool never breaks the connection.
 - **Serialization.** `serializeNode` returns `id`, `name`, `type`, `bounds`, a style subset (solid fills and strokes as hex, corner radius, padding) and, for text, characters, size, font family and alignment. Values that vary within a node come back as `"mixed"`. It recurses through all children.
@@ -162,16 +164,24 @@ The npm package carries no binary. Its `postinstall` script picks the archive fo
 
 ## Security considerations
 
-None of the endpoints (`/ws`, `/rpc`, `/ping`) are authenticated; the server relies on who can reach the port. Since the edit tools exist, reaching it means being able to change the open file.
+Port 1994 is reachable only from this machine, and every client must prove it holds the **pairing token**.
+
+- **The token** is 32 random bytes, hex-encoded, in `<user config dir>/figma-mcp-go/token` with mode `0600`. The first process to need it creates it; creation writes a temp file and hard-links it into place, so concurrent processes agree on one token and never read a half-written file. It persists across restarts, so the plugin is paired once. `figma-mcp-go token` prints it.
+- **Plugin → `/ws`:** browser WebSockets cannot set headers, so the plugin sends `?token=`. The leader checks it before touching the bridge. A client without a valid token gets its handshake completed only to be closed with code 4401, which tells the plugin UI to ask for a new token. The existing plugin connection stays in place.
+- **Follower → `/rpc`:** `Authorization: Bearer <token>`, read from the same file. Comparisons are constant time, and a server with an empty token accepts no one.
 
 | Threat | Status |
 |--------|--------|
 | Another machine on the network calls `/rpc` or `/ws` | **Blocked.** The leader listens on `127.0.0.1:1994` only. |
-| A web page triggers a tool through `/rpc` | **Blocked.** `/rpc` returns 415 unless `Content-Type` is `application/json`. That content type forces a CORS preflight, which the server never approves, and browsers only send `text/plain` or form POSTs cross-site without one. |
-| A web page connects to `/ws` | **Open.** The WebSocket accepts any origin (`InsecureSkipVerify: true`). Because a new connection replaces the old one, a page open in a browser on the same machine could take the plugin's place and receive the requests meant for it. |
-| Another local process or user calls the endpoints | **Open.** Anything running on the machine can reach loopback. |
+| A web page triggers a tool through `/rpc` | **Blocked.** `/rpc` requires `Content-Type: application/json`, which forces a CORS preflight the server never approves, and a token the page does not have. |
+| A web page connects to `/ws` and takes the plugin's place | **Blocked.** The page has no token; it is closed with 4401 and the plugin keeps its connection. An `Origin` check would not have helped: plugin iframes have a `null` origin, which any page can also get through a sandboxed iframe. |
+| Another OS user reads the token | **Blocked.** The token file is readable only by its owner. |
+| Another OS user binds port 1994 first | **Open.** Clients authenticate to the server, but the server does not authenticate to them. A process that holds the port and answers `/ping` makes the user's servers become followers, so they send it the token, and the plugin connects to it with the token. Closing this needs the server to prove it knows the token before clients send theirs (for example a challenge-response on `/ping` and on the WebSocket handshake). |
+| Another process running as the same user | **Open, by design.** It can read the token file, just as it could read the user's other files. |
 
-Checking the `Origin` header on `/ws` would not close the open web-page case. Figma plugin iframes have a `null` origin, and any web page can also get a `null` origin through a sandboxed iframe. Closing it needs a shared secret: the server generates a token, the plugin presents it when connecting, and followers present it on `/rpc`.
+`/ping` stays unauthenticated; it returns only `{status, version}`.
+
+**Failing closed.** A server that cannot find or create the token file (no config directory, read-only home, corrupt file) exits at startup instead of running unauthenticated; the reason appears in the MCP client's server log. If the plugin keeps rejecting a pasted token, compare the fingerprint `figma-mcp-go token` prints with the one in the server log: different fingerprints mean the terminal and the MCP client resolve different config directories (for example a different `HOME` or `XDG_CONFIG_HOME`).
 
 ## Known limitations
 
