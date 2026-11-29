@@ -38,3 +38,13 @@ jobs:
       # Node 22 needs the file path, not the directory.
       - name: npm postinstall tests
         run: node --test npm/test/install.test.js
+
+      # Plugin tests, if any. Files are globbed because `node --test <dir>` fails
+      # on Node 22; the guard lets the step start running when plugin/test/ lands.
+      - name: Plugin tests
+        run: |
+          if [ -d plugin/test ]; then
+            node --test plugin/test/*.test.js
+          else
+            echo "no plugin/test directory; skipping"
+          fi

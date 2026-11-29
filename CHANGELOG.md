@@ -12,7 +12,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Changed
 
-- A CI workflow (`ci.yml`) runs `go vet`, `go test`, a syntax check of `plugin/code.js` and the npm postinstall tests on every pull request and on pushes to `main`, so a pull request no longer merges unchecked.
+- A CI workflow (`ci.yml`) runs `go vet`, `go test`, a syntax check of `plugin/code.js`, the npm postinstall tests and the tests in `plugin/test/` (once that directory exists) on every pull request and on pushes to `main`, so a pull request no longer merges unchecked.
 - The release workflow creates the GitHub release as a draft, publishes to npm, and only then publishes the release. With immutable releases enabled, a failed npm publish can now be re-run instead of requiring a new version. The npm step skips publishing when the version is already on npm, so a re-run after a later failure succeeds.
 - The workflow uses the preinstalled `gh` CLI instead of `softprops/action-gh-release`, so no third-party action runs with write access to releases.
 
