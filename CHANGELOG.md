@@ -6,10 +6,14 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+## [0.2.0] - 2026-11-29
+
 ### Added
 
 - Edit tools that change the open Figma file: `set_text`, `find_replace_text` (literal or regex) and `import_image` (base64, or a URL under `http://localhost:8765/`).
 - Release archives now include `plugin.zip` with the Figma plugin's `manifest.json`, `code.js` and `ui.html`.
+- `figma-mcp-go token` prints the pairing token to paste into the plugin.
+- `docs/system-design.md` describes the architecture, limits and security model.
 
 ### Changed
 
@@ -25,4 +29,5 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 Forked from `vkhanhqui/figma-mcp-go`, which provided the leader/follower server, the WebSocket bridge to the Figma plugin, and 14 read-only tools: `get_document`, `get_metadata`, `get_selection`, `get_node`, `get_nodes_info`, `get_design_context`, `scan_text_nodes`, `scan_nodes_by_types`, `get_styles`, `get_variable_defs`, `get_local_components`, `get_annotations`, `get_screenshot` and `save_screenshots`.
 
-[Unreleased]: https://github.com/minhuyen/figma-mcp-go/commits/main
+[Unreleased]: https://github.com/minhuyen/figma-mcp-go/compare/v0.2.0...HEAD
+[0.2.0]: https://github.com/minhuyen/figma-mcp-go/releases/tag/v0.2.0
