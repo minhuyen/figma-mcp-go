@@ -6,8 +6,11 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+## [0.3.0] - 2026-11-29
+
 ### Added
 
+- `duplicate_nodes` duplicates nodes like Cmd+D (same parent, just above the original), optionally into another parent (`parentId`) and shifted by `offsetX`/`offsetY`. Every input is checked before anything is copied, and one Cmd+Z undoes the whole call.
 - Node output (`get_node`, `get_nodes_info`, `get_selection`, `get_design_context`, `get_document`) now includes `"visible": false` on hidden nodes (omitted when visible) and keeps image fills as `{type: "IMAGE", scaleMode, imageHash}` instead of dropping them, so an agent can tell which of several stacked layers in a device mockup holds the visible screenshot. No image bytes are sent. Hidden paints also carry `"visible": false`.
 - `save_screenshots` items take an optional `overwrite` boolean (default `false`). Set it to re-export over an existing file; without it an existing file is still refused.
 
@@ -65,7 +68,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 Forked from `vkhanhqui/figma-mcp-go`, which provided the leader/follower server, the WebSocket bridge to the Figma plugin, and 14 read-only tools: `get_document`, `get_metadata`, `get_selection`, `get_node`, `get_nodes_info`, `get_design_context`, `scan_text_nodes`, `scan_nodes_by_types`, `get_styles`, `get_variable_defs`, `get_local_components`, `get_annotations`, `get_screenshot` and `save_screenshots`.
 
-[Unreleased]: https://github.com/minhuyen/figma-mcp-go/compare/v0.2.2...HEAD
+[Unreleased]: https://github.com/minhuyen/figma-mcp-go/compare/v0.3.0...HEAD
+[0.3.0]: https://github.com/minhuyen/figma-mcp-go/compare/v0.2.2...v0.3.0
 [0.2.2]: https://github.com/minhuyen/figma-mcp-go/compare/v0.2.1...v0.2.2
 [0.2.1]: https://github.com/minhuyen/figma-mcp-go/compare/v0.2.0...v0.2.1
 [0.2.0]: https://github.com/minhuyen/figma-mcp-go/releases/tag/v0.2.0
