@@ -231,6 +231,25 @@ func RegisterTools(s *server.MCPServer, node *Node) {
 		),
 	), importImageHandler(node))
 
+	s.AddTool(mcp.NewTool("set_text_style",
+		mcp.WithDescription("Change the font family, style and/or size of a whole TEXT node. Loads the node's current fonts and the new one first; a font that is not installed is refused with the styles that are. Omitted fields keep their value; fontFamily is required when the node mixes several families."),
+		mcp.WithString("nodeId",
+			mcp.Required(),
+			mcp.Description("TEXT node ID in colon format e.g. '4029:12345'"),
+		),
+		mcp.WithString("fontFamily", mcp.Description("Font family, e.g. 'SF Pro Display'")),
+		mcp.WithString("fontStyle", mcp.Description("Font style as Figma names it, e.g. 'Bold', 'Medium', 'Regular'")),
+		mcp.WithNumber("fontSize", mcp.Description("Font size in px, greater than 0")),
+	), makeEditHandler(node, "set_text_style", "nodeId", "fontFamily", "fontStyle", "fontSize"))
+
+	s.AddTool(mcp.NewTool("delete_nodes",
+		mcp.WithDescription("Delete nodes. Every ID is checked first (it exists, is not a page or the document, and is not a layer inside an instance), so nothing is deleted when one fails; one Cmd+Z restores them all. Returns the id, name and type of each deleted node."),
+		mcp.WithArray("nodeIds",
+			mcp.Required(),
+			mcp.Description("Node IDs to delete, colon format e.g. ['4029:12345']. Each ID at most once. A node listed with its parent is deleted with the parent."),
+		),
+	), makeEditHandler(node, "delete_nodes", "nodeIds"))
+
 	s.AddTool(mcp.NewTool("duplicate_nodes",
 		mcp.WithDescription("Duplicate nodes like Cmd+D: each copy goes into the same parent, just above its original in the layer list, at the same position and with the same name. Optionally move every copy into parentId and/or shift it by offsetX/offsetY (ignored inside auto-layout). All inputs are checked before anything is copied; one Cmd+Z undoes the whole call. Returns each copy's id; use get_node to get the IDs of its children."),
 		mcp.WithArray("nodeIds",
