@@ -227,6 +227,19 @@ func RegisterTools(s *server.MCPServer, node *Node) {
 			mcp.Description("How the image fits: FILL (default), FIT, CROP, or TILE"),
 		),
 	), makeEditHandler(node, "import_image", "imageData", "parentId", "name", "x", "y", "width", "height", "scaleMode"))
+
+	s.AddTool(mcp.NewTool("duplicate_nodes",
+		mcp.WithDescription("Duplicate nodes like Cmd+D: each copy goes into the same parent, just above its original in the layer list, at the same position and with the same name. Optionally move every copy into parentId and/or shift it by offsetX/offsetY (ignored inside auto-layout). All inputs are checked before anything is copied; one Cmd+Z undoes the whole call. Returns each copy's id; use get_node to get the IDs of its children."),
+		mcp.WithArray("nodeIds",
+			mcp.Required(),
+			mcp.Description("Node IDs to duplicate, colon format e.g. ['4029:12345']. Each ID at most once. A PAGE duplicates as a new page (no parentId or offset allowed)."),
+		),
+		mcp.WithString("parentId",
+			mcp.Description("Optional PAGE, FRAME, GROUP, SECTION or COMPONENT to append the copies to, colon format. Copies keep their x/y, now relative to this parent."),
+		),
+		mcp.WithNumber("offsetX", mcp.Description("Optional horizontal shift of each copy (default 0)")),
+		mcp.WithNumber("offsetY", mcp.Description("Optional vertical shift of each copy (default 0)")),
+	), makeEditHandler(node, "duplicate_nodes", "nodeIds", "parentId", "offsetX", "offsetY"))
 }
 
 // RegisterPrompts registers MCP prompts on the server.

@@ -33,6 +33,15 @@ func TestValidateRPCWriteTools(t *testing.T) {
 		{"import bad parentId", "import_image", map[string]interface{}{"imageData": "AAAA", "parentId": "p"}, "colon format"},
 		{"import bad scaleMode", "import_image", map[string]interface{}{"imageData": "AAAA", "scaleMode": "STRETCH"}, "scaleMode"},
 		{"import bad width", "import_image", map[string]interface{}{"imageData": "AAAA", "width": float64(0)}, "width"},
+		{"duplicate ok", "duplicate_nodes", map[string]interface{}{"nodeIds": []interface{}{"1:2", "3:4"}}, ""},
+		{"duplicate with placement ok", "duplicate_nodes", map[string]interface{}{"nodeIds": []interface{}{"1:2"}, "parentId": "5:6", "offsetX": float64(-20), "offsetY": float64(40)}, ""},
+		{"duplicate missing nodeIds", "duplicate_nodes", map[string]interface{}{}, "nodeIds"},
+		{"duplicate empty nodeIds", "duplicate_nodes", map[string]interface{}{"nodeIds": []interface{}{}}, "nodeIds"},
+		{"duplicate non-string nodeId", "duplicate_nodes", map[string]interface{}{"nodeIds": []interface{}{float64(1)}}, "nodeIds[0]"},
+		{"duplicate bad nodeId", "duplicate_nodes", map[string]interface{}{"nodeIds": []interface{}{"1:2", "1-3"}}, "colon format"},
+		{"duplicate repeated nodeId", "duplicate_nodes", map[string]interface{}{"nodeIds": []interface{}{"1:2", "1:2"}}, "more than once"},
+		{"duplicate bad parentId", "duplicate_nodes", map[string]interface{}{"nodeIds": []interface{}{"1:2"}, "parentId": "p"}, "colon format"},
+		{"duplicate non-number offset", "duplicate_nodes", map[string]interface{}{"nodeIds": []interface{}{"1:2"}, "offsetX": "10"}, "offsetX"},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
