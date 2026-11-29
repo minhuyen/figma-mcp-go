@@ -12,6 +12,7 @@ import (
 	"net/http"
 	"os"
 	"strings"
+	"time"
 )
 
 var leaderLogger = log.New(os.Stderr, "[leader] ", 0)
@@ -76,7 +77,13 @@ func (l *Leader) Start() error {
 // Stop shuts down the HTTP server and closes the bridge.
 func (l *Leader) Stop() {
 	if l.server != nil {
-		l.server.Shutdown(context.Background())
+		// Bounded: an in-flight /rpc call can wait up to 30s for the plugin, and
+		// the port must be released promptly when the MCP client goes away.
+		ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
+		defer cancel()
+		if err := l.server.Shutdown(ctx); err != nil {
+			l.server.Close()
+		}
 		l.server = nil
 	}
 	l.bridge.Close()

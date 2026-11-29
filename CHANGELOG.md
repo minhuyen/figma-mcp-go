@@ -8,6 +8,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Fixed
 
+- The server exits and releases port 1994 when the MCP client goes away (for example after `/mcp` Reconnect in Claude Code). The npm wrapper (`npm/bin/run.js`) now forwards `SIGINT`, `SIGTERM` and `SIGHUP` to the server instead of dying and leaving it running, and the server also shuts down on `SIGHUP`. Before, a stale server could keep the port as leader for as long as it lived, and the new session became a follower that forwarded every call to it, so it ran old code.
 - Tools accept the ID of a layer inside an instance (`I33:1361;2381:13006`) instead of rejecting it as not in colon format. Filling the screen of a device mockup with `import_image` needs one, because the screen is a layer of the mockup instance.
 
 ### Changed
