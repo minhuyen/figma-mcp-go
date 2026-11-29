@@ -40,7 +40,7 @@ Watch the video:
 			"command": "npx",
 			"args": [
 				"-y",
-				"@vkhanhqui/figma-mcp-go"
+				"@uyen.do/figma-mcp-go"
 			]
 		}
 	}
@@ -53,7 +53,7 @@ Watch the video:
   "mcpServers": {
     "figma-mcp-go": {
       "command": "npx",
-      "args": ["-y", "@vkhanhqui/figma-mcp-go"]
+      "args": ["-y", "@uyen.do/figma-mcp-go"]
     }
   }
 }
@@ -62,7 +62,7 @@ Watch the video:
 ### 2. Install the Figma plugin
 
 1. In Figma Desktop: **Plugins → Development → Import plugin from manifest**
-2. Select `manifest.json` in the [plugin.zip](https://github.com/vkhanhqui/figma-mcp-go/releases)
+2. Select `manifest.json` in the [plugin.zip](https://github.com/minhuyen/figma-mcp-go/releases)
 3. Run the plugin inside any Figma file
 
 ---
