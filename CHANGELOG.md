@@ -6,13 +6,20 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+### Added
+
+- Node output (`get_node`, `get_nodes_info`, `get_selection`, `get_design_context`, `get_document`) now includes `"visible": false` on hidden nodes (omitted when visible) and keeps image fills as `{type: "IMAGE", scaleMode, imageHash}` instead of dropping them, so an agent can tell which of several stacked layers in a device mockup holds the visible screenshot. No image bytes are sent. Hidden paints also carry `"visible": false`.
+- `save_screenshots` items take an optional `overwrite` boolean (default `false`). Set it to re-export over an existing file; without it an existing file is still refused.
+
 ### Fixed
 
 - The server exits and releases port 1994 when the MCP client goes away (for example after `/mcp` Reconnect in Claude Code). The npm wrapper (`npm/bin/run.js`) now forwards `SIGINT`, `SIGTERM` and `SIGHUP` to the server instead of dying and leaving it running, and the server also shuts down on `SIGHUP`. Before, a stale server could keep the port as leader for as long as it lived, and the new session became a follower that forwarded every call to it, so it ran old code.
+- `save_screenshots` uses an absolute `outputPath` as given when it lies inside the working directory or the OS temp dir (`/tmp`, `/private/tmp` and the `TMPDIR` path count as one place on macOS). Before, `/private/tmp/x/shot.png` was silently rewritten to `<working directory>/private/tmp/x/shot.png`, so scratch exports landed in the project. An absolute path anywhere else is rejected with an error naming the allowed roots.
 - Tools accept the ID of a layer inside an instance (`I33:1361;2381:13006`) instead of rejecting it as not in colon format. Filling the screen of a device mockup with `import_image` needs one, because the screen is a layer of the mockup instance.
 
 ### Changed
 
+- A CI workflow (`ci.yml`) runs `go vet`, `go test`, a syntax check of `plugin/code.js`, the npm postinstall tests and the tests in `plugin/test/` (once that directory exists) on every pull request and on pushes to `main`, so a pull request no longer merges unchecked.
 - The release workflow creates the GitHub release as a draft, publishes to npm, and only then publishes the release. With immutable releases enabled, a failed npm publish can now be re-run instead of requiring a new version. The npm step skips publishing when the version is already on npm, so a re-run after a later failure succeeds.
 - The workflow uses the preinstalled `gh` CLI instead of `softprops/action-gh-release`, so no third-party action runs with write access to releases.
 

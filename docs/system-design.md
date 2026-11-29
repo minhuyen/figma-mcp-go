@@ -117,7 +117,7 @@ stateDiagram-v2
 - **Pairing.** `code.js` keeps the pairing token in `figma.clientStorage` (only plugin main code can reach it) and hands it to `ui.html` when the UI asks on load. Without a token, or after the server closes the socket with 4401, the UI shows a form to paste one instead of reconnecting.
 - `ui.html` owns the socket and forwards each frame to `code.js` as a `server-request`. Anything `code.js` posts back with a `requestId` goes straight onto the socket; `plugin-status` messages update the panel (file name, selection count).
 - `code.js` handles each request in one `switch` in `handleRequest`. Thrown errors become `{error}` responses, so a failing tool never breaks the connection.
-- **Serialization.** `serializeNode` returns `id`, `name`, `type`, `bounds`, a style subset (solid fills and strokes as hex, corner radius, padding) and, for text, characters, size, font family and alignment. Values that vary within a node come back as `"mixed"`. It recurses through all children.
+- **Serialization.** `serializeNode` returns `id`, `name`, `type`, `bounds`, `visible: false` when the node is hidden, a style subset (solid fills and strokes as hex, image fills as `scaleMode` and `imageHash` without bytes, corner radius, padding) and, for text, characters, size, font family and alignment. Values that vary within a node come back as `"mixed"`. It recurses through all children.
 - **Network access.** `manifest.json` limits the plugin to the bridge (`ws://localhost:1994`), `http://localhost:8765` (image source for `import_image`) and GitHub avatars.
 
 ## Tools
@@ -132,7 +132,7 @@ The MCP surface is tools plus one prompt, `read_design_strategy`, which tells th
 
 **Validation.** `ValidateRPC` runs in two places: the leader's `/rpc` handler (every follower call) and `makeEditHandler` (every edit-tool call, on any role). Read tools called on the leader directly skip server-side validation; a malformed node ID then reaches the plugin, which answers `Node not found`.
 
-**`save_screenshots` safety.** Output paths are resolved against the server's working directory and rejected if they escape it. Files are opened with `O_EXCL`, so an existing file is never overwritten. The format must agree with the file extension.
+**`save_screenshots` safety.** A relative output path is resolved against the server's working directory and rejected if it escapes it. An absolute path is used as-is only when it lies inside the working directory or the OS temp dir (symlinks resolved, so a link cannot lead out); any other absolute path is rejected. Files are opened with `O_EXCL`, so an existing file is not overwritten unless the item sets `overwrite: true`. The format must agree with the file extension.
 
 **`import_image` sources.** Base64 (optionally with a `data:` prefix) or a URL under `http://localhost:8765/`, the only HTTP origin the manifest allows. Serving a folder there (`python3 -m http.server 8765 --bind 127.0.0.1`) keeps large images out of the tool call.
 

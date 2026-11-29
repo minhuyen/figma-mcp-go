@@ -72,6 +72,11 @@ func ValidateRPC(tool string, nodeIDs []string, params map[string]interface{}) s
 			if outputPath == "" {
 				return fmt.Sprintf("items[%d].outputPath is required", i)
 			}
+			if v, ok := m["overwrite"]; ok {
+				if _, isBool := v.(bool); !isBool {
+					return fmt.Sprintf("items[%d].overwrite must be a boolean", i)
+				}
+			}
 		}
 
 	case "get_design_context":

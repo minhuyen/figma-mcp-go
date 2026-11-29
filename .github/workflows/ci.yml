@@ -1,0 +1,50 @@
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches:
+      - main
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      # Actions are pinned to commit SHAs (a tag can be moved); Dependabot bumps them.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go.mod
+
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: '24'
+          package-manager-cache: false
+
+      - name: Go vet
+        run: go vet ./...
+
+      - name: Go tests
+        run: go test ./...
+
+      # The plugin has no build step or tests; this only catches syntax errors.
+      - name: Plugin syntax check
+        run: node --check plugin/code.js
+
+      # Node 22 needs the file path, not the directory.
+      - name: npm postinstall tests
+        run: node --test npm/test/install.test.js
+
+      # Plugin tests, if any. Files are globbed because `node --test <dir>` fails
+      # on Node 22; the guard lets the step start running when plugin/test/ lands.
+      - name: Plugin tests
+        run: |
+          if [ -d plugin/test ]; then
+            node --test plugin/test/*.test.js
+          else
+            echo "no plugin/test directory; skipping"
+          fi
