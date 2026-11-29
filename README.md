@@ -103,7 +103,7 @@ The token is created on first run and stored in your user config directory (`~/L
 | Tool | Description |
 |------|-------------|
 | `get_screenshot` | Base64 image export of any node |
-| `save_screenshots` | Export images to disk (server-side, no API call) |
+| `save_screenshots` | Export images to disk (server-side, no API call). `outputPath` is relative to the server's working directory, or absolute inside it or the OS temp dir (`/tmp`); an existing file is refused unless the item sets `overwrite: true` |
 
 ### Edit
 

@@ -132,7 +132,7 @@ The MCP surface is tools plus one prompt, `read_design_strategy`, which tells th
 
 **Validation.** `ValidateRPC` runs in two places: the leader's `/rpc` handler (every follower call) and `makeEditHandler` (every edit-tool call, on any role). Read tools called on the leader directly skip server-side validation; a malformed node ID then reaches the plugin, which answers `Node not found`.
 
-**`save_screenshots` safety.** Output paths are resolved against the server's working directory and rejected if they escape it. Files are opened with `O_EXCL`, so an existing file is never overwritten. The format must agree with the file extension.
+**`save_screenshots` safety.** A relative output path is resolved against the server's working directory and rejected if it escapes it. An absolute path is used as-is only when it lies inside the working directory or the OS temp dir (symlinks resolved, so a link cannot lead out); any other absolute path is rejected. Files are opened with `O_EXCL`, so an existing file is not overwritten unless the item sets `overwrite: true`. The format must agree with the file extension.
 
 **`import_image` sources.** Base64 (optionally with a `data:` prefix) or a URL under `http://localhost:8765/`, the only HTTP origin the manifest allows. Serving a folder there (`python3 -m http.server 8765 --bind 127.0.0.1`) keeps large images out of the tool call.
 

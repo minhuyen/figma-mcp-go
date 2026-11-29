@@ -8,7 +8,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Fixed
 
+- `save_screenshots` uses an absolute `outputPath` as given when it lies inside the working directory or the OS temp dir (`/tmp`, `/private/tmp` and the `TMPDIR` path count as one place on macOS). Before, `/private/tmp/x/shot.png` was silently rewritten to `<working directory>/private/tmp/x/shot.png`, so scratch exports landed in the project. An absolute path anywhere else is rejected with an error naming the allowed roots.
 - Tools accept the ID of a layer inside an instance (`I33:1361;2381:13006`) instead of rejecting it as not in colon format. Filling the screen of a device mockup with `import_image` needs one, because the screen is a layer of the mockup instance.
+
+### Added
+
+- `save_screenshots` items take an optional `overwrite` boolean (default `false`). Set it to re-export over an existing file; without it an existing file is still refused.
 
 ### Changed
 
