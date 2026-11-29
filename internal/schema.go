@@ -6,8 +6,10 @@ import (
 	"strings"
 )
 
-// nodeIDPattern matches Figma node IDs: colon-separated integers e.g. "4029:12345"
-var nodeIDPattern = regexp.MustCompile(`^\d+:\d+$`)
+// nodeIDPattern matches Figma node IDs: colon-separated integers e.g. "4029:12345", or a
+// layer inside an instance, "I<instance id>;<id in the component>[;...]" e.g.
+// "I33:1361;2381:13006". Device mockups keep their screen in such a layer.
+var nodeIDPattern = regexp.MustCompile(`^(\d+:\d+|I\d+:\d+(;\d+:\d+)+)$`)
 
 // ValidNodeID reports whether s is a valid Figma node ID.
 func ValidNodeID(s string) bool {

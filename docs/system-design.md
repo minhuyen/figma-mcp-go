@@ -84,7 +84,7 @@ All messages are JSON (`internal/types.go`).
 | Follower → leader | `POST /rpc {tool, nodeIds?, params?}` with `Content-Type: application/json` and `Authorization: Bearer <token>` → `{data?, error?}` |
 | Health | `GET /ping` → `{status: "ok", version}` |
 
-Request IDs look like `req-HHMMSS-N`, with `N` a per-process counter. Node IDs are always `\d+:\d+` (`4029:12345`), never the hyphen form Figma uses in URLs.
+Request IDs look like `req-HHMMSS-N`, with `N` a per-process counter. Node IDs are `\d+:\d+` (`4029:12345`), or `I` followed by `;`-separated IDs for a layer inside an instance (`I33:1361;2381:13006`); never the hyphen form Figma uses in URLs.
 
 ## Multi-session coordination
 

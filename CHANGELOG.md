@@ -6,6 +6,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+### Fixed
+
+- Tools accept the ID of a layer inside an instance (`I33:1361;2381:13006`) instead of rejecting it as not in colon format. Filling the screen of a device mockup with `import_image` needs one, because the screen is a layer of the mockup instance.
+
 ### Changed
 
 - The release workflow creates the GitHub release as a draft, publishes to npm, and only then publishes the release. With immutable releases enabled, a failed npm publish can now be re-run instead of requiring a new version. The npm step skips publishing when the version is already on npm, so a re-run after a later failure succeeds.
