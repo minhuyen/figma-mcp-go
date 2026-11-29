@@ -13,9 +13,10 @@ jobs:
   release:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v7
+      # Actions are pinned to commit SHAs (a tag can be moved); Dependabot bumps them.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
-      - uses: actions/setup-go@v7
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
           go-version-file: go.mod
 
@@ -49,15 +50,31 @@ jobs:
       - name: Package Figma plugin
         run: zip -j dist/plugin.zip plugin/manifest.json plugin/code.js plugin/ui.html
 
+      # The npm package's postinstall downloads an archive from this release
+      # and refuses it unless its SHA-256 matches. The checksums ship inside the
+      # npm package, so its provenance covers them.
+      - name: Record archive checksums
+        run: |
+          node -e '
+            const fs = require("fs"), crypto = require("crypto");
+            const sums = {};
+            for (const f of fs.readdirSync("dist").filter((f) => /^figma-mcp-go_.*\.(tar\.gz|zip)$/.test(f)).sort()) {
+              sums[f] = crypto.createHash("sha256").update(fs.readFileSync("dist/" + f)).digest("hex");
+            }
+            if (Object.keys(sums).length !== 6) throw new Error("expected 6 archives, got " + Object.keys(sums).length);
+            fs.writeFileSync("npm/checksums.json", JSON.stringify(sums, null, 2) + "\n");
+          '
+          cat npm/checksums.json
+
       - name: Create GitHub release
-        uses: softprops/action-gh-release@v3
+        uses: softprops/action-gh-release@8a0cd651e5b2365bd640854a3fa5dfc70e4875f3 # v3.0.4
         with:
           files: dist/*
           generate_release_notes: true
 
       # Trusted publishing needs npm >= 11.5.1 and Node >= 22.14. check-latest
       # avoids an older Node 24 cached on the runner (24.0 ships npm 11.3).
-      - uses: actions/setup-node@v7
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
           node-version: '24'
           check-latest: true
@@ -72,5 +89,7 @@ jobs:
         # this repo and release.yml; provenance is attached automatically.
         run: |
           npm --version
+          node --test test/install.test.js
+          cp ../README.md README.md
           npm version "$VERSION" --no-git-tag-version --allow-same-version
           npm publish --access public

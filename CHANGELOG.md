@@ -6,6 +6,16 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+### Added
+
+- The npm package now includes the README.
+
+### Security
+
+- The npm postinstall verifies the downloaded binary archive against SHA-256 checksums recorded by the release workflow and shipped inside the npm package (covered by its provenance). An archive replaced on the GitHub release after publishing is refused instead of installed.
+- The postinstall downloads into a fresh private temp directory instead of a fixed path in the shared temp directory, so another local user cannot swap the archive before it is extracted.
+- Release workflow actions are pinned to commit SHAs instead of movable tags, and Dependabot keeps them current.
+
 ## [0.2.1] - 2026-11-29
 
 ### Changed
