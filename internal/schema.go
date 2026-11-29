@@ -139,6 +139,36 @@ func ValidateRPC(tool string, nodeIDs []string, params map[string]interface{}) s
 				return fmt.Sprintf("%s must be greater than 0", key)
 			}
 		}
+
+	case "duplicate_nodes":
+		ids, _ := params["nodeIds"].([]interface{})
+		if len(ids) == 0 {
+			return "nodeIds is required and must not be empty"
+		}
+		seen := map[string]bool{}
+		for i, v := range ids {
+			id, ok := v.(string)
+			if !ok {
+				return fmt.Sprintf("nodeIds[%d] must be a string", i)
+			}
+			if !ValidNodeID(id) {
+				return fmt.Sprintf("invalid nodeId: %s — must use colon format e.g. 4029:12345", id)
+			}
+			if seen[id] {
+				return fmt.Sprintf("nodeId %s is listed more than once", id)
+			}
+			seen[id] = true
+		}
+		if msg := optionalNodeID(params, "parentId"); msg != "" {
+			return msg
+		}
+		for _, key := range []string{"offsetX", "offsetY"} {
+			if v, ok := params[key]; ok {
+				if _, isNum := v.(float64); !isNum {
+					return fmt.Sprintf("%s must be a number", key)
+				}
+			}
+		}
 	}
 
 	return ""

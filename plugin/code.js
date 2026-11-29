@@ -111,6 +111,14 @@ const loadFontsOf = async (node) => {
   await Promise.all(fonts.map((font) => figma.loadFontAsync(font)));
 };
 
+// Figma does not let a plugin add or remove children of an instance.
+const isInsideInstance = (node) => {
+  for (let p = node.parent; p; p = p.parent) if (p.type === "INSTANCE") return true;
+  return false;
+};
+
+const DUPLICATE_TARGET_TYPES = ["PAGE", "FRAME", "GROUP", "SECTION", "COMPONENT"];
+
 const handleRequest = async (request) => {
   try {
     switch (request.type) {
@@ -433,6 +441,65 @@ const handleRequest = async (request) => {
         rect.fills = [fill];
         target.appendChild(rect);
         return { type: request.type, requestId: request.requestId, data: { id: rect.id, name: rect.name } };
+      }
+
+      case "duplicate_nodes": {
+        const params = request.params || {};
+        const ids = Array.isArray(params.nodeIds) ? params.nodeIds : [];
+        if (ids.length === 0) throw new Error("nodeIds is required for duplicate_nodes");
+        const offsetX = typeof params.offsetX === "number" ? params.offsetX : 0;
+        const offsetY = typeof params.offsetY === "number" ? params.offsetY : 0;
+        const moves = Boolean(params.parentId) || offsetX !== 0 || offsetY !== 0;
+
+        // Check every input before copying anything.
+        const sources = [];
+        for (const id of ids) {
+          const node = await figma.getNodeByIdAsync(id);
+          if (!node) throw new Error(`Node not found: ${id}`);
+          if (node.type === "DOCUMENT") throw new Error(`Node ${id} is the document and cannot be duplicated`);
+          if (isInsideInstance(node)) throw new Error(`Node ${id} is inside an instance and cannot be duplicated`);
+          if (node.type === "PAGE" && moves) throw new Error(`Node ${id} is a PAGE: parentId and offsets are not allowed`);
+          sources.push(node);
+        }
+        let target = null;
+        if (params.parentId) {
+          target = await figma.getNodeByIdAsync(params.parentId);
+          if (!target) throw new Error(`Node not found: ${params.parentId}`);
+          if (!DUPLICATE_TARGET_TYPES.includes(target.type)) {
+            throw new Error(`parentId ${params.parentId} is ${target.type}; it must be one of ${DUPLICATE_TARGET_TYPES.join(", ")}`);
+          }
+          if (isInsideInstance(target)) throw new Error(`parentId ${params.parentId} is inside an instance`);
+        }
+
+        // Figma can still refuse a step (e.g. an instance placed inside its own component);
+        // remove the copies made so far so the file is left as it was.
+        const copies = [];
+        try {
+          for (const node of sources) {
+            const copy = node.clone(); // placed in the same parent, just above the original
+            copies.push(copy);
+            if (target) target.appendChild(copy);
+            if (offsetX !== 0) copy.x += offsetX;
+            if (offsetY !== 0) copy.y += offsetY;
+          }
+        } catch (error) {
+          for (const copy of copies) if (!copy.removed) copy.remove();
+          throw error;
+        }
+        figma.commitUndo();
+
+        const results = copies.map((copy, i) => ({
+          sourceId: sources[i].id,
+          id: copy.id,
+          name: copy.name,
+          type: copy.type,
+          parentId: copy.parent ? copy.parent.id : null,
+          x: copy.x,
+          y: copy.y,
+          width: copy.width,
+          height: copy.height,
+        }));
+        return { type: request.type, requestId: request.requestId, data: { count: results.length, copies: results } };
       }
 
       default:

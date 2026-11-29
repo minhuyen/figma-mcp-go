@@ -114,6 +114,7 @@ These tools change the open Figma file.
 | `set_text` | Replace the text of one TEXT node, keeping its fonts and styles |
 | `find_replace_text` | Find and replace text in every TEXT node under a node or on the current page (literal or regex) |
 | `import_image` | Place an image as a new rectangle, or fill an existing shape with it |
+| `duplicate_nodes` | Duplicate nodes like Cmd+D, optionally into another parent and/or shifted by an offset |
 
 `import_image` accepts base64 data or a URL under `http://localhost:8765/`. The plugin may only fetch from that origin, so to import a large image without pasting base64 into the chat, serve its folder there first:
 
