@@ -102,7 +102,7 @@ The token is created on first run and stored in your user config directory (`~/L
 
 | Tool | Description |
 |------|-------------|
-| `get_screenshot` | Base64 image export of any node |
+| `get_screenshot` | Base64 image export of a node, returned inline (use `save_screenshots` for frames and sections) |
 | `save_screenshots` | Export images to disk (server-side, no API call). `outputPath` is relative to the server's working directory, or absolute inside it or the OS temp dir (`/tmp`); an existing file is refused unless the item sets `overwrite: true` |
 
 ### Edit
@@ -113,16 +113,12 @@ These tools change the open Figma file.
 |------|-------------|
 | `set_text` | Replace the text of one TEXT node, keeping its fonts and styles |
 | `find_replace_text` | Find and replace text in every TEXT node under a node or on the current page (literal or regex) |
-| `import_image` | Place an image as a new rectangle, or fill an existing shape with it |
+| `import_image` | Place an image as a new rectangle, or fill an existing shape (a device mockup's screen, for example) with it |
 | `duplicate_nodes` | Duplicate nodes like Cmd+D, optionally into another parent and/or shifted by an offset |
 | `create_section` | Create a section, empty or wrapped around existing nodes (they keep their place on the canvas) |
 | `move_nodes` | Move nodes or sections to a position, by an offset, and/or into another page, frame, group, section or component |
 
-`import_image` accepts base64 data or a URL under `http://localhost:8765/`. The plugin may only fetch from that origin, so to import a large image without pasting base64 into the chat, serve its folder there first:
-
-```sh
-python3 -m http.server 8765 --bind 127.0.0.1
-```
+`import_image` takes a local file as `imagePath` (same location rule as `save_screenshots`); the server reads it, so a large screenshot never passes through the chat. It also accepts base64 `imageData`, or a URL under `http://localhost:8765/`, the only origin the plugin may fetch. The plugin's fetch is cross-origin, so a server there must send `Access-Control-Allow-Origin`; `python3 -m http.server` does not, and the import fails.
 
 ---
 

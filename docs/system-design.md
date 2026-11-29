@@ -134,7 +134,7 @@ The MCP surface is tools plus one prompt, `read_design_strategy`, which tells th
 
 **`save_screenshots` safety.** A relative output path is resolved against the server's working directory and rejected if it escapes it. An absolute path is used as-is only when it lies inside the working directory or the OS temp dir (symlinks resolved, so a link cannot lead out); any other absolute path is rejected. Files are opened with `O_EXCL`, so an existing file is not overwritten unless the item sets `overwrite: true`. The format must agree with the file extension.
 
-**`import_image` sources.** Base64 (optionally with a `data:` prefix) or a URL under `http://localhost:8765/`, the only HTTP origin the manifest allows. Serving a folder there (`python3 -m http.server 8765 --bind 127.0.0.1`) keeps large images out of the tool call.
+**`import_image` sources.** `imagePath`, a local PNG, JPEG or GIF that the calling server process reads and sends on as base64 (same location rule as `save_screenshots`, 32 MB cap), so large images stay out of the tool call. Or `imageData`: base64 (optionally with a `data:` prefix) or a URL under `http://localhost:8765/`, the only HTTP origin the manifest allows. The plugin fetches that URL cross-origin, so the server must send `Access-Control-Allow-Origin`; plain `python3 -m http.server` does not.
 
 ## Limits
 

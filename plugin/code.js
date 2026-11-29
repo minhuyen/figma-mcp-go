@@ -223,6 +223,22 @@ const placement = (node) => ({
   height: node.height,
 });
 
+// describeError turns anything thrown into readable text. Figma's sandbox can
+// reject with values that are not Error instances (a failed fetch), and
+// String() of those is "[object Object]".
+const describeError = (error) => {
+  if (error instanceof Error) return error.message;
+  if (typeof error === "string") return error;
+  if (error && typeof error.message === "string" && error.message !== "") return error.message;
+  try {
+    const json = JSON.stringify(error);
+    if (json && json !== "{}") return json;
+  } catch (_) {
+    // fall through
+  }
+  return `${Object.prototype.toString.call(error)} with no message`;
+};
+
 const handleRequest = async (request) => {
   try {
     switch (request.type) {
@@ -522,7 +538,12 @@ const handleRequest = async (request) => {
         // is too large to pass through a tool call.
         let bytes;
         if (/^https?:\/\//.test(source)) {
-          const res = await fetch(source);
+          let res;
+          try {
+            res = await fetch(source);
+          } catch (error) {
+            throw new Error(`Could not fetch ${source}: ${describeError(error)}. The plugin fetches cross-origin, so the server must answer with Access-Control-Allow-Origin; or pass the file as imagePath instead.`);
+          }
           if (!res.ok) throw new Error(`Fetch ${source} failed: ${res.status}`);
           bytes = new Uint8Array(await res.arrayBuffer());
         } else {
@@ -708,7 +729,7 @@ const handleRequest = async (request) => {
     return {
       type: request.type,
       requestId: request.requestId,
-      error: error instanceof Error ? error.message : String(error),
+      error: describeError(error),
     };
   }
 };

@@ -8,12 +8,19 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Added
 
+- `import_image` takes `imagePath`, a local PNG, JPEG or GIF that the server reads and sends on, so no image server or pasted base64 is needed. It follows the `save_screenshots` location rule (working directory or the OS temp dir) and is capped at 32 MB. Pass it or `imageData`, not both.
+- The server sends `instructions` on initialize: look at a page's top-level nodes before placing new ones, export with `save_screenshots`, import local images with `imagePath`, and the node ID formats.
 - `create_section` creates a section, either empty (`x`, `y`, `width`, `height`) or around existing nodes (`nodeIds`) like Wrap in section: the nodes move in without changing where they sit on the canvas, and the section fits their bounds plus `padding` (default 80). `parentId` may be a page or another section.
 - `move_nodes` moves nodes, sections included, into another parent (`parentId`, keeping their place on the canvas, or their x/y when the parent is on another page), to `x`/`y` (one node only), or by `offsetX`/`offsetY`. A section can only move into a page or section. If Figma refuses a step, the nodes already moved go back; the error names any node that could not, because Figma deleted its old group when the group was emptied. Keeping the canvas place assumes unrotated parents: a node moved into or out of a rotated frame can land elsewhere.
 
 ### Fixed
 
 - `duplicate_nodes` loads the target page before copying into a `parentId` on another page, as the plugin's `dynamic-page` document access requires.
+- A failed image fetch in `import_image` (and any other error the plugin throws that is not an `Error`) reported `[object Object]`. It now names the URL and says the server must send `Access-Control-Allow-Origin`, which `python3 -m http.server` (the setup the README used to suggest) does not.
+
+### Changed
+
+- `get_screenshot` and `get_document` descriptions say when their output gets too large and what to call instead.
 
 ## [0.3.0] - 2026-11-29
 
