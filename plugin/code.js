@@ -12,13 +12,19 @@ const serializePaints = (paints) => {
   if (isMixed(paints) || !paints || !Array.isArray(paints)) {
     return isMixed(paints) ? "mixed" : [];
   }
-  return paints
-    .filter((paint) => paint.type === "SOLID" && "color" in paint)
-    .map((paint) => ({
-      type: paint.type,
-      color: paint.type === "SOLID" ? toHex(paint.color) : undefined,
-      opacity: paint.opacity,
-    }));
+  return paints.flatMap((paint) => {
+    // Image bytes are never sent, only enough to tell which layer holds which image.
+    let out;
+    if (paint.type === "SOLID" && "color" in paint) {
+      out = { type: paint.type, color: toHex(paint.color), opacity: paint.opacity };
+    } else if (paint.type === "IMAGE") {
+      out = { type: paint.type, scaleMode: paint.scaleMode, imageHash: paint.imageHash };
+    } else {
+      return [];
+    }
+    if (paint.visible === false) out.visible = false;
+    return [out];
+  });
 };
 
 const getBounds = (node) => {
@@ -71,6 +77,7 @@ const serializeNode = (node) => {
     bounds: getBounds(node),
     styles: serializeStyles(node),
   };
+  if (node.visible === false) base.visible = false;
   if (node.type === "TEXT") return serializeText(node, base);
   if ("children" in node) {
     return Object.assign({}, base, { children: node.children.map((child) => serializeNode(child)) });

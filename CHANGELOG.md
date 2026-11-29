@@ -6,6 +6,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+### Added
+
+- Node output (`get_node`, `get_nodes_info`, `get_selection`, `get_design_context`, `get_document`) now includes `"visible": false` on hidden nodes (omitted when visible) and keeps image fills as `{type: "IMAGE", scaleMode, imageHash}` instead of dropping them, so an agent can tell which of several stacked layers in a device mockup holds the visible screenshot. No image bytes are sent. Hidden paints also carry `"visible": false`.
+
 ### Fixed
 
 - Tools accept the ID of a layer inside an instance (`I33:1361;2381:13006`) instead of rejecting it as not in colon format. Filling the screen of a device mockup with `import_image` needs one, because the screen is a layer of the mockup instance.
