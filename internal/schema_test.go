@@ -49,6 +49,21 @@ func TestValidateRPCWriteTools(t *testing.T) {
 		{"duplicate bad parentId", "duplicate_nodes", map[string]interface{}{"nodeIds": []interface{}{"1:2"}, "parentId": "p"}, "colon format"},
 		{"duplicate non-number offset", "duplicate_nodes", map[string]interface{}{"nodeIds": []interface{}{"1:2"}, "offsetX": "10"}, "offsetX"},
 
+		{"delete ok", "delete_nodes", map[string]interface{}{"nodeIds": []interface{}{"1:2", "3:4"}}, ""},
+		{"delete missing nodeIds", "delete_nodes", map[string]interface{}{}, "nodeIds"},
+		{"delete bad nodeId", "delete_nodes", map[string]interface{}{"nodeIds": []interface{}{"1-2"}}, "colon format"},
+		{"delete repeated nodeId", "delete_nodes", map[string]interface{}{"nodeIds": []interface{}{"1:2", "1:2"}}, "more than once"},
+
+		{"text_style family and style ok", "set_text_style", map[string]interface{}{"nodeId": "1:2", "fontFamily": "SF Pro Display", "fontStyle": "Bold"}, ""},
+		{"text_style size only ok", "set_text_style", map[string]interface{}{"nodeId": "1:2", "fontSize": float64(48)}, ""},
+		{"text_style missing nodeId", "set_text_style", map[string]interface{}{"fontSize": float64(48)}, "nodeId is required"},
+		{"text_style bad nodeId", "set_text_style", map[string]interface{}{"nodeId": "1-2", "fontSize": float64(48)}, "colon format"},
+		{"text_style nothing to change", "set_text_style", map[string]interface{}{"nodeId": "1:2"}, "fontFamily, fontStyle or fontSize"},
+		{"text_style family not string", "set_text_style", map[string]interface{}{"nodeId": "1:2", "fontFamily": float64(1)}, "fontFamily"},
+		{"text_style empty style", "set_text_style", map[string]interface{}{"nodeId": "1:2", "fontStyle": ""}, "fontStyle"},
+		{"text_style zero size", "set_text_style", map[string]interface{}{"nodeId": "1:2", "fontSize": float64(0)}, "fontSize"},
+		{"text_style size not number", "set_text_style", map[string]interface{}{"nodeId": "1:2", "fontSize": "48"}, "fontSize"},
+
 		{"create_section empty ok", "create_section", map[string]interface{}{}, ""},
 		{"create_section full ok", "create_section", map[string]interface{}{"name": "Flow", "x": float64(-10), "y": float64(20), "width": float64(800), "height": float64(600), "parentId": "1:2"}, ""},
 		{"create_section wrap ok", "create_section", map[string]interface{}{"nodeIds": []interface{}{"1:2", "3:4"}, "padding": float64(0)}, ""},

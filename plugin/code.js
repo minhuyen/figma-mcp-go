@@ -568,6 +568,70 @@ const handleRequest = async (request) => {
         return { type: request.type, requestId: request.requestId, data: { id: rect.id, name: rect.name } };
       }
 
+      case "delete_nodes": {
+        const params = request.params || {};
+        const ids = Array.isArray(params.nodeIds) ? params.nodeIds : [];
+        if (ids.length === 0) throw new Error("nodeIds is required for delete_nodes");
+
+        // Check every input before deleting anything.
+        const targets = [];
+        for (const id of ids) {
+          const node = await figma.getNodeByIdAsync(id);
+          if (!node) throw new Error(`Node not found: ${id}`);
+          if (node.type === "DOCUMENT" || node.type === "PAGE") throw new Error(`Node ${id} is a ${node.type} and cannot be deleted with delete_nodes`);
+          if (isInsideInstance(node)) throw new Error(`Node ${id} is inside an instance and cannot be deleted`);
+          targets.push(node);
+        }
+
+        const deleted = targets.map((node) => ({ id: node.id, name: node.name, type: node.type }));
+        for (const node of targets) {
+          if (!node.removed) node.remove(); // a node listed with its parent is already gone
+        }
+        figma.commitUndo();
+        return { type: request.type, requestId: request.requestId, data: { count: deleted.length, deleted } };
+      }
+
+      case "set_text_style": {
+        const params = request.params || {};
+        const nodeId = params.nodeId;
+        if (!nodeId) throw new Error("nodeId is required for set_text_style");
+        const node = await figma.getNodeByIdAsync(nodeId);
+        if (!node) throw new Error(`Node not found: ${nodeId}`);
+        if (node.type !== "TEXT") throw new Error(`Node ${nodeId} is ${node.type}, not TEXT`);
+        await loadFontsOf(node); // Figma refuses any text change until the current fonts are loaded
+
+        const current = typeof node.fontName === "symbol" ? null : node.fontName;
+        let font = null;
+        if (params.fontFamily || params.fontStyle) {
+          if (!params.fontFamily && !current) {
+            throw new Error(`Node ${nodeId} mixes fonts; pass fontFamily as well as fontStyle`);
+          }
+          font = {
+            family: params.fontFamily || current.family,
+            style: params.fontStyle || (current ? current.style : "Regular"),
+          };
+          try {
+            await figma.loadFontAsync(font);
+          } catch (error) {
+            const fonts = await figma.listAvailableFontsAsync();
+            const styles = fonts.filter((f) => f.fontName.family === font.family).map((f) => f.fontName.style);
+            const hint = styles.length > 0
+              ? `available ${font.family} styles: ${styles.join(", ")}`
+              : `no font family named ${font.family} is installed`;
+            throw new Error(`Font ${font.family} ${font.style} is not available (${hint})`);
+          }
+        }
+
+        if (font) node.fontName = font;
+        if (typeof params.fontSize === "number") node.fontSize = params.fontSize;
+        figma.commitUndo();
+        return {
+          type: request.type,
+          requestId: request.requestId,
+          data: { id: node.id, name: node.name, fontName: node.fontName, fontSize: node.fontSize },
+        };
+      }
+
       case "duplicate_nodes": {
         const params = request.params || {};
         const ids = Array.isArray(params.nodeIds) ? params.nodeIds : [];

@@ -155,6 +155,38 @@ func ValidateRPC(tool string, nodeIDs []string, params map[string]interface{}) s
 			}
 		}
 
+	case "delete_nodes":
+		if msg := nodeIDList(params, true); msg != "" {
+			return msg
+		}
+
+	case "set_text_style":
+		nodeID, _ := params["nodeId"].(string)
+		if nodeID == "" {
+			return "nodeId is required"
+		}
+		if !ValidNodeID(nodeID) {
+			return fmt.Sprintf("nodeId must use colon format e.g. 4029:12345, got: %s", nodeID)
+		}
+		changes := 0
+		for _, key := range []string{"fontFamily", "fontStyle"} {
+			if v, ok := params[key]; ok {
+				if str, isStr := v.(string); !isStr || str == "" {
+					return fmt.Sprintf("%s must be a non-empty string", key)
+				}
+				changes++
+			}
+		}
+		if v, ok := params["fontSize"]; ok {
+			if n, isNum := v.(float64); !isNum || n <= 0 {
+				return "fontSize must be a number greater than 0"
+			}
+			changes++
+		}
+		if changes == 0 {
+			return "pass at least one of fontFamily, fontStyle or fontSize"
+		}
+
 	case "duplicate_nodes":
 		if msg := nodeIDList(params, true); msg != "" {
 			return msg

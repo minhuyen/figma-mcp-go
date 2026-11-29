@@ -117,6 +117,8 @@ These tools change the open Figma file.
 | `duplicate_nodes` | Duplicate nodes like Cmd+D, optionally into another parent and/or shifted by an offset |
 | `create_section` | Create a section, empty or wrapped around existing nodes (they keep their place on the canvas) |
 | `move_nodes` | Move nodes or sections to a position, by an offset, and/or into another page, frame, group, section or component |
+| `delete_nodes` | Delete nodes after checking every ID (no pages, no layers inside instances); one Cmd+Z restores them |
+| `set_text_style` | Change the font family, style and/or size of a TEXT node; a font that is not installed is refused with the styles that are |
 
 `import_image` takes a local file as `imagePath` (same location rule as `save_screenshots`); the server reads it, so a large screenshot never passes through the chat. It also accepts base64 `imageData`, or a URL under `http://localhost:8765/`, the only origin the plugin may fetch. The plugin's fetch is cross-origin, so a server there must send `Access-Control-Allow-Origin`; `python3 -m http.server` does not, and the import fails.
 
