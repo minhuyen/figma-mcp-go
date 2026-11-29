@@ -156,9 +156,11 @@ flowchart LR
   CI --> Zip[plugin.zip]
   Bin --> GH[GitHub release]
   Zip --> GH
-  CI --> NPM["npm: @uyen.do/figma-mcp-go@X.Y.Z"]
+  CI -->|"OIDC trusted publishing"| NPM["npm: @uyen.do/figma-mcp-go@X.Y.Z"]
   NPM -->|postinstall downloads matching archive| GH
 ```
+
+npm publishing uses trusted publishing: GitHub Actions proves through OIDC that the run comes from `release.yml` in this repository, so no npm token is stored, and npm attaches a provenance attestation. The trusted publisher is configured on npmjs.com under the package's Settings → Trusted publishing.
 
 The npm package carries no binary. Its `postinstall` script picks the archive for the user's OS and CPU from the GitHub release of the same version, and `bin/run.js` runs it. A broken or missing GitHub release therefore breaks `npm install` of that version. The version string is injected at build time with `-ldflags "-X main.version=…"`.
 
