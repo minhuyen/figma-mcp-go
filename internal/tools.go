@@ -21,7 +21,7 @@ func RegisterTools(s *server.MCPServer, node *Node) {
 	// ── Document & Selection ─────────────────────────────────────────────
 
 	s.AddTool(mcp.NewTool("get_document",
-		mcp.WithDescription("Get the current Figma page document tree"),
+		mcp.WithDescription("Get the whole tree of the current page. On a large page this runs to megabytes; use get_design_context (top levels) or get_node on a subtree instead, and call this only when you need every node."),
 	), makeHandler(node, "get_document", nil, nil))
 
 	s.AddTool(mcp.NewTool("get_metadata",
@@ -134,7 +134,7 @@ func RegisterTools(s *server.MCPServer, node *Node) {
 	// ── Export ───────────────────────────────────────────────────────────
 
 	s.AddTool(mcp.NewTool("get_screenshot",
-		mcp.WithDescription("Export a screenshot of selected or specific nodes. Returns base64-encoded image data."),
+		mcp.WithDescription("Export a screenshot of selected or specific nodes and return it inline as base64. Fits one small node; a frame or section at scale 2 can exceed the client's output limit, so use save_screenshots to write files instead."),
 		mcp.WithArray("nodeIds",
 			mcp.Description("Optional node IDs to export, colon format. If empty, exports current selection."),
 		),
@@ -209,10 +209,12 @@ func RegisterTools(s *server.MCPServer, node *Node) {
 	), makeEditHandler(node, "find_replace_text", "find", "replace", "nodeId", "useRegex", "regexFlags"))
 
 	s.AddTool(mcp.NewTool("import_image",
-		mcp.WithDescription("Place an image in Figma. Creates a rectangle filled with the image inside parentId (or the current page); if parentId is a shape such as a rectangle, fills that shape instead. For large images, serve the file at "+imageServerOrigin+" and pass its URL instead of base64."),
+		mcp.WithDescription("Place an image in Figma. Creates a rectangle filled with the image inside parentId (or the current page); if parentId is a shape such as a rectangle, or the screen layer of a device mockup instance (an ID like I1:2;3:4), fills that shape instead. Pass a local file as imagePath; imageData takes base64 or a URL under "+imageServerOrigin+"/."),
+		mcp.WithString("imagePath",
+			mcp.Description("Local PNG, JPEG or GIF file, read by the server: relative to its working directory, or absolute inside the working directory or the OS temp dir (/tmp). Use this or imageData."),
+		),
 		mcp.WithString("imageData",
-			mcp.Required(),
-			mcp.Description("Base64 image (PNG, JPG or GIF; a data: prefix is allowed) or a URL under "+imageServerOrigin+"/"),
+			mcp.Description("Base64 image (PNG, JPG or GIF; a data: prefix is allowed) or a URL under "+imageServerOrigin+"/ (that server must send Access-Control-Allow-Origin). Use this or imagePath."),
 		),
 		mcp.WithString("parentId",
 			mcp.Description("Optional parent frame, or a shape to fill, colon format. Defaults to the current page."),
@@ -227,7 +229,7 @@ func RegisterTools(s *server.MCPServer, node *Node) {
 		mcp.WithString("scaleMode",
 			mcp.Description("How the image fits: FILL (default), FIT, CROP, or TILE"),
 		),
-	), makeEditHandler(node, "import_image", "imageData", "parentId", "name", "x", "y", "width", "height", "scaleMode"))
+	), importImageHandler(node))
 
 	s.AddTool(mcp.NewTool("duplicate_nodes",
 		mcp.WithDescription("Duplicate nodes like Cmd+D: each copy goes into the same parent, just above its original in the layer list, at the same position and with the same name. Optionally move every copy into parentId and/or shift it by offsetX/offsetY (ignored inside auto-layout). All inputs are checked before anything is copied; one Cmd+Z undoes the whole call. Returns each copy's id; use get_node to get the IDs of its children."),
@@ -292,7 +294,7 @@ func RegisterPrompts(s *server.MCPServer) {
 4. For text-heavy components, use scan_text_nodes to collect all copy at once
 5. Use scan_nodes_by_types to find all FRAME/COMPONENT/INSTANCE nodes in a subtree
 6. Call get_styles and get_variable_defs once per session to understand the design system
-7. Call get_screenshot last and only when visual confirmation is needed — it is expensive
+7. Call get_screenshot last and only when visual confirmation is needed — it is expensive; save_screenshots writes images to disk instead
 8. Node IDs use colon format: 4029:12345 — never use hyphens
 9. get_design_context is more token-efficient than get_document for large files
 10. get_local_components lists all components — use with get_node to inspect internals`),
@@ -327,6 +329,37 @@ func makeEditHandler(node *Node, command string, keys ...string) func(context.Co
 			return mcp.NewToolResultError(msg), nil
 		}
 		resp, err := node.Send(ctx, command, nil, params)
+		return renderResponse(resp, err)
+	}
+}
+
+// importImageHandler reads imagePath into imageData here, in the process that
+// received the call, then forwards like makeEditHandler.
+func importImageHandler(node *Node) func(context.Context, mcp.CallToolRequest) (*mcp.CallToolResult, error) {
+	keys := []string{"imageData", "imagePath", "parentId", "name", "x", "y", "width", "height", "scaleMode"}
+	return func(ctx context.Context, req mcp.CallToolRequest) (*mcp.CallToolResult, error) {
+		params := map[string]interface{}{}
+		for _, k := range keys {
+			if v, ok := req.Params.Arguments[k]; ok && v != nil {
+				params[k] = v
+			}
+		}
+		if msg := ValidateRPC("import_image", nil, params); msg != "" {
+			return mcp.NewToolResultError(msg), nil
+		}
+		if p, ok := params["imagePath"].(string); ok {
+			workDir, err := os.Getwd()
+			if err != nil {
+				return mcp.NewToolResultError(fmt.Sprintf("working directory: %v", err)), nil
+			}
+			data, err := loadImagePath(p, workDir)
+			if err != nil {
+				return mcp.NewToolResultError(err.Error()), nil
+			}
+			delete(params, "imagePath")
+			params["imageData"] = data
+		}
+		resp, err := node.Send(ctx, "import_image", nil, params)
 		return renderResponse(resp, err)
 	}
 }
@@ -538,15 +571,21 @@ func writeBase64(b64, outputPath string, overwrite bool) (int, error) {
 // scratch export can go to /tmp without being rewritten under the project, and
 // the tool still cannot write anywhere on the disk.
 func resolveOutputPath(outputPath, workDir string) (string, error) {
-	if !filepath.IsAbs(outputPath) {
-		resolved := filepath.Join(workDir, outputPath)
+	return resolveAllowedPath(outputPath, workDir, "outputPath")
+}
+
+// resolveAllowedPath applies the outputPath rule to any local path argument;
+// label names the argument in error messages.
+func resolveAllowedPath(p, workDir, label string) (string, error) {
+	if !filepath.IsAbs(p) {
+		resolved := filepath.Join(workDir, p)
 		if !isInside(workDir, resolved) {
-			return "", fmt.Errorf("outputPath must be inside the working directory: %s", workDir)
+			return "", fmt.Errorf("%s must be inside the working directory: %s", label, workDir)
 		}
 		return resolved, nil
 	}
 
-	resolved := filepath.Clean(outputPath)
+	resolved := filepath.Clean(p)
 	target := canonicalPath(resolved)
 	roots := allowedAbsoluteRoots(workDir)
 	for _, root := range roots {
@@ -554,7 +593,7 @@ func resolveOutputPath(outputPath, workDir string) (string, error) {
 			return resolved, nil
 		}
 	}
-	return "", fmt.Errorf("absolute outputPath %s is outside the allowed roots: %s", outputPath, strings.Join(roots, ", "))
+	return "", fmt.Errorf("absolute %s %s is outside the allowed roots: %s", label, p, strings.Join(roots, ", "))
 }
 
 // allowedAbsoluteRoots lists where an absolute outputPath may point: the working

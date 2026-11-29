@@ -126,8 +126,16 @@ func ValidateRPC(tool string, nodeIDs []string, params map[string]interface{}) s
 
 	case "import_image":
 		data, _ := params["imageData"].(string)
-		if data == "" {
-			return "imageData is required"
+		rawPath, hasPath := params["imagePath"]
+		if hasPath {
+			if p, ok := rawPath.(string); !ok || p == "" {
+				return "imagePath must be a non-empty string"
+			}
+			if data != "" {
+				return "pass imageData or imagePath, not both"
+			}
+		} else if data == "" {
+			return "imageData or imagePath is required"
 		}
 		// The plugin manifest only lets the plugin fetch from this origin.
 		if strings.HasPrefix(data, "http://") || strings.HasPrefix(data, "https://") {

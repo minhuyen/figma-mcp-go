@@ -68,9 +68,7 @@ func run(ctx context.Context, port int, token string, stdin io.Reader, stdout io
 
 	logger.Printf("Starting figma-mcp-go %s (role: %s)", version, node.RoleName())
 
-	s := server.NewMCPServer("figma-mcp-go", version)
-	internal.RegisterTools(s, node)
-	internal.RegisterPrompts(s)
+	s := internal.NewServer(version, node)
 
 	stdio := server.NewStdioServer(s)
 	stdio.SetErrorLogger(log.New(os.Stderr, "", log.LstdFlags))
