@@ -66,11 +66,20 @@ jobs:
           '
           cat npm/checksums.json
 
-      - name: Create GitHub release
-        uses: softprops/action-gh-release@8a0cd651e5b2365bd640854a3fa5dfc70e4875f3 # v3.0.4
-        with:
-          files: dist/*
-          generate_release_notes: true
+      # Immutable releases are on: a published release can never change. So the
+      # release stays a draft until npm has the package, and a failed run can be
+      # re-run (re-uploading to the draft) instead of burning the version.
+      - name: Create or update draft GitHub release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.ref_name }}
+        run: |
+          state=$(gh release view "$TAG" --json isDraft -q .isDraft 2>/dev/null || echo missing)
+          case "$state" in
+            missing) gh release create "$TAG" dist/* --draft --verify-tag --generate-notes --title "$TAG" ;;
+            true)    gh release upload "$TAG" dist/* --clobber ;;
+            *)       echo "::error::Release $TAG is already published (immutable); release a new version instead."; exit 1 ;;
+          esac
 
       # Trusted publishing needs npm >= 11.5.1 and Node >= 22.14. check-latest
       # avoids an older Node 24 cached on the runner (24.0 ships npm 11.3).
@@ -92,4 +101,15 @@ jobs:
           node --test test/install.test.js
           cp ../README.md README.md
           npm version "$VERSION" --no-git-tag-version --allow-same-version
-          npm publish --access public
+          # On a re-run after a later step failed, npm may already have this version.
+          if [ "$(npm view "$(node -p 'require("./package.json").name')@$VERSION" version 2>/dev/null)" = "$VERSION" ]; then
+            echo "npm already has $VERSION; skipping publish"
+          else
+            npm publish --access public
+          fi
+
+      - name: Publish GitHub release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.ref_name }}
+        run: gh release edit "$TAG" --draft=false
