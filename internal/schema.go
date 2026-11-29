@@ -148,33 +148,72 @@ func ValidateRPC(tool string, nodeIDs []string, params map[string]interface{}) s
 		}
 
 	case "duplicate_nodes":
-		ids, _ := params["nodeIds"].([]interface{})
-		if len(ids) == 0 {
-			return "nodeIds is required and must not be empty"
-		}
-		seen := map[string]bool{}
-		for i, v := range ids {
-			id, ok := v.(string)
-			if !ok {
-				return fmt.Sprintf("nodeIds[%d] must be a string", i)
-			}
-			if !ValidNodeID(id) {
-				return fmt.Sprintf("invalid nodeId: %s — must use colon format e.g. 4029:12345", id)
-			}
-			if seen[id] {
-				return fmt.Sprintf("nodeId %s is listed more than once", id)
-			}
-			seen[id] = true
+		if msg := nodeIDList(params, true); msg != "" {
+			return msg
 		}
 		if msg := optionalNodeID(params, "parentId"); msg != "" {
 			return msg
 		}
-		for _, key := range []string{"offsetX", "offsetY"} {
-			if v, ok := params[key]; ok {
-				if _, isNum := v.(float64); !isNum {
-					return fmt.Sprintf("%s must be a number", key)
-				}
+		if msg := optionalNumbers(params, "offsetX", "offsetY"); msg != "" {
+			return msg
+		}
+
+	case "create_section":
+		if v, ok := params["name"]; ok {
+			if _, isStr := v.(string); !isStr {
+				return "name must be a string"
 			}
+		}
+		if msg := nodeIDList(params, false); msg != "" {
+			return msg
+		}
+		if msg := optionalNodeID(params, "parentId"); msg != "" {
+			return msg
+		}
+		if msg := optionalNumbers(params, "x", "y", "width", "height", "padding"); msg != "" {
+			return msg
+		}
+		for _, key := range []string{"width", "height"} {
+			if v, ok := params[key].(float64); ok && v <= 0 {
+				return fmt.Sprintf("%s must be greater than 0", key)
+			}
+		}
+		if v, ok := params["padding"].(float64); ok && v < 0 {
+			return "padding must not be negative"
+		}
+
+	case "move_nodes":
+		if msg := nodeIDList(params, true); msg != "" {
+			return msg
+		}
+		if msg := optionalNodeID(params, "parentId"); msg != "" {
+			return msg
+		}
+		if msg := optionalNumbers(params, "x", "y", "offsetX", "offsetY"); msg != "" {
+			return msg
+		}
+		_, hasX := params["x"]
+		_, hasY := params["y"]
+		if hasX || hasY {
+			if ids, _ := params["nodeIds"].([]interface{}); len(ids) != 1 {
+				return "x and y need exactly one node in nodeIds; use offsetX/offsetY to move several"
+			}
+		}
+		for _, pair := range [][2]string{{"x", "offsetX"}, {"y", "offsetY"}} {
+			_, a := params[pair[0]]
+			_, b := params[pair[1]]
+			if a && b {
+				return fmt.Sprintf("give %s or %s, not both", pair[0], pair[1])
+			}
+		}
+		moving := false
+		for _, key := range []string{"parentId", "x", "y", "offsetX", "offsetY"} {
+			if _, ok := params[key]; ok {
+				moving = true
+			}
+		}
+		if !moving {
+			return "nothing to move: give parentId, x/y or offsetX/offsetY"
 		}
 	}
 
@@ -183,6 +222,48 @@ func ValidateRPC(tool string, nodeIDs []string, params map[string]interface{}) s
 
 // imageServerOrigin is the only HTTP origin plugin/manifest.json allows besides the bridge.
 const imageServerOrigin = "http://localhost:8765"
+
+// nodeIDList checks params["nodeIds"]: an array of distinct node IDs, non-empty when required.
+func nodeIDList(params map[string]interface{}, required bool) string {
+	raw, present := params["nodeIds"]
+	ids, isList := raw.([]interface{})
+	if present && !isList {
+		return "nodeIds must be an array"
+	}
+	if len(ids) == 0 {
+		if required {
+			return "nodeIds is required and must not be empty"
+		}
+		return ""
+	}
+	seen := map[string]bool{}
+	for i, v := range ids {
+		id, ok := v.(string)
+		if !ok {
+			return fmt.Sprintf("nodeIds[%d] must be a string", i)
+		}
+		if !ValidNodeID(id) {
+			return fmt.Sprintf("invalid nodeId: %s — must use colon format e.g. 4029:12345", id)
+		}
+		if seen[id] {
+			return fmt.Sprintf("nodeId %s is listed more than once", id)
+		}
+		seen[id] = true
+	}
+	return ""
+}
+
+// optionalNumbers checks that each key, when present, holds a number.
+func optionalNumbers(params map[string]interface{}, keys ...string) string {
+	for _, key := range keys {
+		if v, ok := params[key]; ok {
+			if _, isNum := v.(float64); !isNum {
+				return fmt.Sprintf("%s must be a number", key)
+			}
+		}
+	}
+	return ""
+}
 
 func optionalNodeID(params map[string]interface{}, key string) string {
 	id, ok := params[key].(string)

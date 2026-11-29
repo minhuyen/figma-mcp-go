@@ -128,7 +128,7 @@ The MCP surface is tools plus one prompt, `read_design_strategy`, which tells th
 |-------|-------|-------|
 | Read | `get_document`, `get_metadata`, `get_selection`, `get_node`, `get_nodes_info`, `get_design_context`, `scan_text_nodes`, `scan_nodes_by_types`, `get_styles`, `get_variable_defs`, `get_local_components`, `get_annotations` | Pure reads of the open file. `get_local_components` loads every page and reports progress per page. |
 | Export | `get_screenshot`, `save_screenshots` | `save_screenshots` runs in the calling server process: it requests `get_screenshot` per item and writes the decoded bytes to disk, so large images never pass through the AI. |
-| Edit | `set_text`, `find_replace_text`, `import_image`, `duplicate_nodes` | Change the document. Text edits load every font used in the node first, as Figma requires. |
+| Edit | `set_text`, `find_replace_text`, `import_image`, `duplicate_nodes`, `create_section`, `move_nodes` | Change the document. Text edits load every font used in the node first, as Figma requires. |
 
 **Validation.** `ValidateRPC` runs in two places: the leader's `/rpc` handler (every follower call) and `makeEditHandler` (every edit-tool call, on any role). Read tools called on the leader directly skip server-side validation; a malformed node ID then reaches the plugin, which answers `Node not found`.
 

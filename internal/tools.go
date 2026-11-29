@@ -241,6 +241,37 @@ func RegisterTools(s *server.MCPServer, node *Node) {
 		mcp.WithNumber("offsetX", mcp.Description("Optional horizontal shift of each copy (default 0)")),
 		mcp.WithNumber("offsetY", mcp.Description("Optional vertical shift of each copy (default 0)")),
 	), makeEditHandler(node, "duplicate_nodes", "nodeIds", "parentId", "offsetX", "offsetY"))
+
+	s.AddTool(mcp.NewTool("create_section",
+		mcp.WithDescription("Create a section (the canvas container made with Shift+S). Without nodeIds it is an empty section at x/y with width/height. With nodeIds it works like Wrap in section: the nodes move into the new section without changing where they sit on the canvas, and the section is sized to their bounds plus padding unless x/y/width/height are given. All inputs are checked before anything changes; one Cmd+Z undoes the whole call. Returns the section's id and bounds."),
+		mcp.WithString("name", mcp.Description("Name of the new section (default 'Section')")),
+		mcp.WithArray("nodeIds",
+			mcp.Description("Optional node IDs to move into the section, colon format e.g. ['4029:12345']. Each ID at most once."),
+		),
+		mcp.WithString("parentId",
+			mcp.Description("Optional PAGE or SECTION to create the section in, colon format (default: the current page). Figma allows sections only there."),
+		),
+		mcp.WithNumber("x", mcp.Description("X position relative to the parent (default 0, or the nodes' bounds minus padding)")),
+		mcp.WithNumber("y", mcp.Description("Y position relative to the parent (default 0, or the nodes' bounds minus padding)")),
+		mcp.WithNumber("width", mcp.Description("Width (default 400, or the nodes' bounds plus padding)")),
+		mcp.WithNumber("height", mcp.Description("Height (default 400, or the nodes' bounds plus padding)")),
+		mcp.WithNumber("padding", mcp.Description("Space around nodeIds when the section is sized to them (default 80)")),
+	), makeEditHandler(node, "create_section", "name", "nodeIds", "parentId", "x", "y", "width", "height", "padding"))
+
+	s.AddTool(mcp.NewTool("move_nodes",
+		mcp.WithDescription("Move nodes (sections included) on the canvas and/or into another parent, like dragging them in the layers panel. parentId moves each node into that parent while keeping its position on the canvas (across pages it keeps its x/y). Then x/y place a single node at that position relative to its parent, or offsetX/offsetY shift every node. Positions are ignored inside auto-layout. Keeping the canvas place assumes the old and new parents are not rotated; inside a rotated frame the node can land elsewhere. All inputs are checked before anything changes; if Figma refuses a step, the nodes already moved go back (the error names any whose old group Figma deleted when it was emptied). One Cmd+Z undoes the whole call."),
+		mcp.WithArray("nodeIds",
+			mcp.Required(),
+			mcp.Description("Node IDs to move, colon format e.g. ['4029:12345']. Each ID at most once."),
+		),
+		mcp.WithString("parentId",
+			mcp.Description("Optional PAGE, FRAME, GROUP, SECTION or COMPONENT to move the nodes into, colon format. A section may only go into a PAGE or SECTION."),
+		),
+		mcp.WithNumber("x", mcp.Description("New x relative to the parent (for a GROUP parent, relative to the group's own parent); only with exactly one node, not with offsetX")),
+		mcp.WithNumber("y", mcp.Description("New y relative to the parent (for a GROUP parent, relative to the group's own parent); only with exactly one node, not with offsetY")),
+		mcp.WithNumber("offsetX", mcp.Description("Horizontal shift of each node")),
+		mcp.WithNumber("offsetY", mcp.Description("Vertical shift of each node")),
+	), makeEditHandler(node, "move_nodes", "nodeIds", "parentId", "x", "y", "offsetX", "offsetY"))
 }
 
 // RegisterPrompts registers MCP prompts on the server.
