@@ -154,17 +154,20 @@ flowchart LR
   Tag["git tag vX.Y.Z"] --> CI[release.yml]
   CI --> Bin["6 archives<br/>darwin/linux/windows × amd64/arm64"]
   CI --> Zip[plugin.zip]
-  Bin --> GH[GitHub release]
-  Zip --> GH
-  CI -->|"OIDC trusted publishing"| NPM["npm: @uyen.do/figma-mcp-go@X.Y.Z"]
-  NPM -->|postinstall downloads matching archive| GH
+  Bin --> Draft["GitHub release (draft)"]
+  Zip --> Draft
+  Draft --> NPM["npm: @uyen.do/figma-mcp-go@X.Y.Z<br/>(OIDC trusted publishing)"]
+  NPM --> GH["GitHub release published<br/>(immutable)"]
+  NPM -.->|postinstall downloads and verifies archive| GH
 ```
 
 npm publishing uses trusted publishing: GitHub Actions proves through OIDC that the run comes from `release.yml` in this repository, so no npm token is stored, and npm attaches a provenance attestation. The trusted publisher is configured on npmjs.com under the package's Settings → Trusted publishing.
 
 The npm package carries no binary. Its `postinstall` script picks the archive for the user's OS and CPU from the GitHub release of the same version, downloads it into a fresh private temp directory, and extracts it only if its SHA-256 matches `checksums.json`. The workflow writes that file from the archives it just built and ships it inside the npm package, so the package's provenance covers it: an archive swapped on the GitHub release later is refused. `bin/run.js` runs the extracted binary. A broken or missing GitHub release therefore breaks `npm install` of that version.
 
-The workflow's actions are pinned to commit SHAs, since the job can create releases and publish to npm; Dependabot (`.github/dependabot.yml`) proposes updates. The version string is injected at build time with `-ldflags "-X main.version=…"`.
+**Order and immutability.** The repository has immutable releases enabled: once published, a release's assets and tag can never change. The workflow therefore creates the release as a draft with all assets, publishes to npm, and publishes the release last. If npm fails, the draft can be re-uploaded by re-running the job; if publishing the release fails after npm succeeded, the re-run skips npm (the version already exists) and retries. For the few seconds between npm publish and release publish, a fresh `npm install` of the new version gets a 404 and must be retried.
+
+The workflow's actions are pinned to commit SHAs, since the job can create releases and publish to npm; Dependabot (`.github/dependabot.yml`) proposes updates. Release creation uses the runner's `gh` CLI with the job's `GITHUB_TOKEN` rather than a third-party action. The version string is injected at build time with `-ldflags "-X main.version=…"`.
 
 ## Security considerations
 

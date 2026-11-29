@@ -6,6 +6,11 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+### Changed
+
+- The release workflow creates the GitHub release as a draft, publishes to npm, and only then publishes the release. With immutable releases enabled, a failed npm publish can now be re-run instead of requiring a new version. The npm step skips publishing when the version is already on npm, so a re-run after a later failure succeeds.
+- The workflow uses the preinstalled `gh` CLI instead of `softprops/action-gh-release`, so no third-party action runs with write access to releases.
+
 ## [0.2.2] - 2026-11-29
 
 ### Added
