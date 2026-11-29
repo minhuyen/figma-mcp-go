@@ -162,7 +162,9 @@ flowchart LR
 
 npm publishing uses trusted publishing: GitHub Actions proves through OIDC that the run comes from `release.yml` in this repository, so no npm token is stored, and npm attaches a provenance attestation. The trusted publisher is configured on npmjs.com under the package's Settings → Trusted publishing.
 
-The npm package carries no binary. Its `postinstall` script picks the archive for the user's OS and CPU from the GitHub release of the same version, and `bin/run.js` runs it. A broken or missing GitHub release therefore breaks `npm install` of that version. The version string is injected at build time with `-ldflags "-X main.version=…"`.
+The npm package carries no binary. Its `postinstall` script picks the archive for the user's OS and CPU from the GitHub release of the same version, downloads it into a fresh private temp directory, and extracts it only if its SHA-256 matches `checksums.json`. The workflow writes that file from the archives it just built and ships it inside the npm package, so the package's provenance covers it: an archive swapped on the GitHub release later is refused. `bin/run.js` runs the extracted binary. A broken or missing GitHub release therefore breaks `npm install` of that version.
+
+The workflow's actions are pinned to commit SHAs, since the job can create releases and publish to npm; Dependabot (`.github/dependabot.yml`) proposes updates. The version string is injected at build time with `-ldflags "-X main.version=…"`.
 
 ## Security considerations
 

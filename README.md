@@ -125,7 +125,7 @@ python3 -m http.server 8765 --bind 127.0.0.1
 
 ## Contributing
 
-Issues and PRs are welcome. See [docs/system-design.md](docs/system-design.md) for how the server, the leader/follower election and the Figma plugin fit together.
+Issues and PRs are welcome. See [docs/system-design.md](https://github.com/minhuyen/figma-mcp-go/blob/main/docs/system-design.md) for how the server, the leader/follower election and the Figma plugin fit together.
 
 ## References
 
