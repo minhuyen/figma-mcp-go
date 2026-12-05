@@ -222,6 +222,165 @@ func ValidateRPC(tool string, nodeIDs []string, params map[string]interface{}) s
 			return "padding must not be negative"
 		}
 
+	case "create_frame":
+		if msg := validateNewNodeBox(params); msg != "" {
+			return msg
+		}
+		if msg := validatePaints(params, "fills"); msg != "" {
+			return msg
+		}
+		if msg := optionalMinNumber(params, "cornerRadius", 0); msg != "" {
+			return msg
+		}
+		if v, ok := params["clipsContent"]; ok {
+			if _, isBool := v.(bool); !isBool {
+				return "clipsContent must be a boolean"
+			}
+		}
+
+	case "create_shape":
+		shape, _ := params["shape"].(string)
+		if shape != "RECTANGLE" && shape != "ELLIPSE" {
+			return fmt.Sprintf("shape must be RECTANGLE or ELLIPSE, got: %s", describeValue(params["shape"]))
+		}
+		if msg := validateNewNodeBox(params); msg != "" {
+			return msg
+		}
+		if _, ok := params["cornerRadius"]; ok && shape != "RECTANGLE" {
+			return "cornerRadius applies to RECTANGLE only"
+		}
+		if msg := optionalMinNumber(params, "cornerRadius", 0); msg != "" {
+			return msg
+		}
+		if _, ok := params["strokeWeight"]; ok {
+			if _, hasStrokes := params["strokes"]; !hasStrokes {
+				return "strokeWeight needs strokes"
+			}
+		}
+		if msg := optionalMinNumber(params, "strokeWeight", 0); msg != "" {
+			return msg
+		}
+		if msg := optionalOpacity(params); msg != "" {
+			return msg
+		}
+		for _, check := range []func() string{
+			func() string { return validatePaints(params, "fills") },
+			func() string { return validatePaints(params, "strokes") },
+			func() string { return validateEffects(params, "effects") },
+		} {
+			if msg := check(); msg != "" {
+				return msg
+			}
+		}
+
+	case "create_text":
+		if _, ok := params["text"].(string); !ok {
+			return "text is required"
+		}
+		if v, ok := params["fontSize"]; !ok {
+			return "fontSize is required"
+		} else if n, isNum := v.(float64); !isNum || n <= 0 {
+			return "fontSize must be a number greater than 0"
+		}
+		for _, key := range []string{"fontFamily", "fontStyle"} {
+			if v, ok := params[key]; ok {
+				if str, isStr := v.(string); !isStr || str == "" {
+					return fmt.Sprintf("%s must be a non-empty string", key)
+				}
+			}
+		}
+		if v, ok := params["name"]; ok {
+			if _, isStr := v.(string); !isStr {
+				return "name must be a string"
+			}
+		}
+		if msg := optionalNodeID(params, "parentId"); msg != "" {
+			return msg
+		}
+		if msg := optionalNumbers(params, "x", "y", "letterSpacing"); msg != "" {
+			return msg
+		}
+		for _, key := range []string{"width", "lineHeight"} {
+			if v, ok := params[key]; ok {
+				n, isNum := v.(float64)
+				if !isNum {
+					return fmt.Sprintf("%s must be a number", key)
+				}
+				if n <= 0 {
+					return fmt.Sprintf("%s must be greater than 0", key)
+				}
+			}
+		}
+		if v, ok := params["textAlignHorizontal"]; ok {
+			if a, _ := v.(string); a != "LEFT" && a != "CENTER" && a != "RIGHT" {
+				return fmt.Sprintf("textAlignHorizontal must be LEFT, CENTER or RIGHT, got: %s", describeValue(v))
+			}
+		}
+		if msg := validatePaints(params, "fills"); msg != "" {
+			return msg
+		}
+
+	case "update_node":
+		nodeID, _ := params["nodeId"].(string)
+		if nodeID == "" {
+			return "nodeId is required"
+		}
+		if !ValidNodeID(nodeID) {
+			return fmt.Sprintf("nodeId must use colon format e.g. 4029:12345, got: %s", nodeID)
+		}
+		changes := 0
+		for _, key := range updateNodeFields {
+			if _, ok := params[key]; ok {
+				changes++
+			}
+		}
+		if changes == 0 {
+			return "pass at least one of " + strings.Join(updateNodeFields, ", ")
+		}
+		if v, ok := params["name"]; ok {
+			if str, isStr := v.(string); !isStr || str == "" {
+				return "name must be a non-empty string"
+			}
+		}
+		if msg := optionalNumbers(params, "x", "y", "rotation"); msg != "" {
+			return msg
+		}
+		for _, key := range []string{"width", "height", "scale"} {
+			if v, ok := params[key]; ok {
+				n, isNum := v.(float64)
+				if !isNum {
+					return fmt.Sprintf("%s must be a number", key)
+				}
+				if n <= 0 {
+					return fmt.Sprintf("%s must be greater than 0", key)
+				}
+			}
+		}
+		if _, hasScale := params["scale"]; hasScale {
+			_, hasWidth := params["width"]
+			_, hasHeight := params["height"]
+			if hasWidth || hasHeight {
+				return "scale cannot be combined with width or height"
+			}
+		}
+		for _, check := range []func() string{
+			func() string { return validatePaints(params, "fills") },
+			func() string { return validatePaints(params, "strokes") },
+			func() string { return optionalMinNumber(params, "strokeWeight", 0) },
+			func() string { return optionalMinNumber(params, "cornerRadius", 0) },
+			func() string { return optionalOpacity(params) },
+			func() string { return validateEffects(params, "effects") },
+		} {
+			if msg := check(); msg != "" {
+				return msg
+			}
+		}
+		if v, ok := params["visible"]; ok {
+			if _, isBool := v.(bool); !isBool {
+				return "visible must be a boolean"
+			}
+		}
+
 	case "move_nodes":
 		if msg := nodeIDList(params, true); msg != "" {
 			return msg
@@ -258,6 +417,12 @@ func ValidateRPC(tool string, nodeIDs []string, params map[string]interface{}) s
 	}
 
 	return ""
+}
+
+// updateNodeFields lists the properties update_node can change, in the order it reports them.
+var updateNodeFields = []string{
+	"name", "x", "y", "width", "height", "scale", "fills", "strokes", "strokeWeight",
+	"cornerRadius", "opacity", "effects", "visible", "rotation",
 }
 
 // imageServerOrigin is the only HTTP origin plugin/manifest.json allows besides the bridge.
@@ -301,6 +466,60 @@ func optionalNumbers(params map[string]interface{}, keys ...string) string {
 				return fmt.Sprintf("%s must be a number", key)
 			}
 		}
+	}
+	return ""
+}
+
+// validateNewNodeBox checks what create_frame and create_shape share: name, parentId, x, y
+// and a required, positive width and height.
+func validateNewNodeBox(params map[string]interface{}) string {
+	if v, ok := params["name"]; ok {
+		if _, isStr := v.(string); !isStr {
+			return "name must be a string"
+		}
+	}
+	if msg := optionalNodeID(params, "parentId"); msg != "" {
+		return msg
+	}
+	if msg := optionalNumbers(params, "x", "y"); msg != "" {
+		return msg
+	}
+	for _, key := range []string{"width", "height"} {
+		v, ok := params[key]
+		if !ok {
+			return fmt.Sprintf("%s is required", key)
+		}
+		n, isNum := v.(float64)
+		if !isNum {
+			return fmt.Sprintf("%s must be a number", key)
+		}
+		if n <= 0 {
+			return fmt.Sprintf("%s must be greater than 0", key)
+		}
+	}
+	return ""
+}
+
+// optionalMinNumber checks that key, when present, is a number of at least min.
+func optionalMinNumber(params map[string]interface{}, key string, min float64) string {
+	v, ok := params[key]
+	if !ok {
+		return ""
+	}
+	if n, isNum := v.(float64); !isNum || n < min {
+		return fmt.Sprintf("%s must be a number of %v or more", key, min)
+	}
+	return ""
+}
+
+// optionalOpacity checks params["opacity"], when present, is a number from 0 to 1.
+func optionalOpacity(params map[string]interface{}) string {
+	v, ok := params["opacity"]
+	if !ok {
+		return ""
+	}
+	if n, isNum := v.(float64); !isNum || n < 0 || n > 1 {
+		return "opacity must be a number from 0 to 1"
 	}
 	return ""
 }

@@ -14,7 +14,7 @@ func TestNewServerSendsInstructionsOnInitialize(t *testing.T) {
 		"clientInfo":      map[string]interface{}{"name": "test", "version": "0"},
 	})
 	raw, _ := json.Marshal(out)
-	for _, want := range []string{`"instructions"`, "save_screenshots", "top-level", "imagePath"} {
+	for _, want := range []string{`"instructions"`, "save_screenshots", "top-level", "imagePath", "create_frame", "update_node"} {
 		if !strings.Contains(string(raw), want) {
 			t.Errorf("initialize result lacks %s: %s", want, raw)
 		}

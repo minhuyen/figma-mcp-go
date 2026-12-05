@@ -119,6 +119,26 @@ These tools change the open Figma file.
 | `move_nodes` | Move nodes or sections to a position, by an offset, and/or into another page, frame, group, section or component |
 | `delete_nodes` | Delete nodes after checking every ID (no pages, no layers inside instances); one Cmd+Z restores them |
 | `set_text_style` | Change the font family, style and/or size of a TEXT node; a font that is not installed is refused with the styles that are |
+| `create_frame` | Create a frame with an explicit size, fills (solid or gradient), corner radius and clipping, on the page or inside a frame, section, group or component |
+| `create_shape` | Create a rectangle or ellipse with fills, strokes, corner radius (rectangle only), opacity and effects |
+| `create_text` | Create a text layer: font family and style (a missing font is refused with the installed styles), size, color, alignment, line height, letter spacing; with `width` it wraps, without it it is one line |
+| `update_node` | Change name, position, size, `scale` (proportional, for instances such as device mockups), fills, strokes, stroke weight, corner radius, opacity, effects, visibility and rotation of one node; a field the node type does not support refuses the whole call |
+
+`create_frame`, `create_shape`, `create_text` and `update_node` share one format for paints and effects, and check every input before they change anything (one Cmd+Z undoes a call):
+
+```jsonc
+// fills / strokes: an array of paints; [] clears them. Colors are "#RRGGBB" or "#RRGGBBAA".
+[{ "type": "SOLID", "color": "#FF8000", "opacity": 0.9 }]
+// angle: 0 = left to right, 90 = top to bottom (measured in pixels, so 45 is a true diagonal on a wide frame)
+[{ "type": "GRADIENT_LINEAR", "angle": 90, "stops": [{ "color": "#0B1020", "position": 0 }, { "color": "#2A3F8F", "position": 1 }] }]
+// radial gradients are centered
+[{ "type": "GRADIENT_RADIAL", "stops": [{ "color": "#FFFFFF80", "position": 0 }, { "color": "#FFFFFF00", "position": 1 }] }]
+// effects
+[{ "type": "DROP_SHADOW", "color": "#00000040", "offsetX": 0, "offsetY": 24, "radius": 48, "spread": 0 },
+ { "type": "LAYER_BLUR", "radius": 40 }]   // also INNER_SHADOW and BACKGROUND_BLUR
+```
+
+A typical from-scratch build: `create_frame` (3840 x 1646, gradient fill), then `create_shape` and `create_text` into it with `parentId`, then `duplicate_nodes` a device mockup into it and `update_node` with `scale` to shrink it. Positions are relative to the parent.
 
 `import_image` takes a local file as `imagePath` (same location rule as `save_screenshots`); the server reads it, so a large screenshot never passes through the chat. It also accepts base64 `imageData`, or a URL under `http://localhost:8765/`, the only origin the plugin may fetch. The plugin's fetch is cross-origin, so a server there must send `Access-Control-Allow-Origin`; `python3 -m http.server` does not, and the import fails.
 
