@@ -1015,6 +1015,53 @@ const handleRequest = async (request) => {
         return { type: request.type, requestId: request.requestId, data: placement(shape) };
       }
 
+      case "create_text": {
+        const params = request.params || {};
+        if (typeof params.text !== "string") throw new Error("text is required for create_text");
+        if (!(isNumber(params.fontSize) && params.fontSize > 0)) throw new Error("fontSize must be a number greater than 0");
+        for (const key of ["fontFamily", "fontStyle"]) {
+          if (params[key] !== undefined && (typeof params[key] !== "string" || params[key] === "")) throw new Error(`${key} must be a non-empty string`);
+        }
+        if (params.textAlignHorizontal !== undefined && !["LEFT", "CENTER", "RIGHT"].includes(params.textAlignHorizontal)) {
+          throw new Error(`textAlignHorizontal must be LEFT, CENTER or RIGHT, got: ${String(params.textAlignHorizontal)}`);
+        }
+        for (const key of ["width", "lineHeight"]) {
+          if (params[key] !== undefined && !(isNumber(params[key]) && params[key] > 0)) throw new Error(`${key} must be a number greater than 0`);
+        }
+        if (params.letterSpacing !== undefined && !isNumber(params.letterSpacing)) throw new Error("letterSpacing must be a number");
+        const fills = buildPaints(params.fills === undefined ? [{ type: "SOLID", color: "#000000" }] : params.fills, "fills");
+        const target = await resolveParent(params.parentId);
+        const { x, y } = positionOf(params);
+
+        // Figma refuses to set characters until the font is loaded; a missing font is
+        // reported with the styles that are installed, before anything is created.
+        const font = { family: params.fontFamily || "Inter", style: params.fontStyle || "Regular" };
+        await loadFontOrExplain(font);
+
+        const text = figma.createText();
+        placeNew(text, target, () => {
+          text.fontName = font;
+          text.fontSize = params.fontSize;
+          text.characters = params.text;
+          if (typeof params.name === "string" && params.name !== "") text.name = params.name;
+          if (params.textAlignHorizontal !== undefined) text.textAlignHorizontal = params.textAlignHorizontal;
+          if (params.lineHeight !== undefined) text.lineHeight = { value: params.lineHeight, unit: "PIXELS" };
+          if (params.letterSpacing !== undefined) text.letterSpacing = { value: params.letterSpacing, unit: "PIXELS" };
+          text.fills = fills;
+          if (params.width !== undefined) {
+            // resize turns auto-resize off, so fix the width first and let the height follow the text.
+            text.resize(params.width, Math.max(text.height, 1));
+            text.textAutoResize = "HEIGHT";
+          } else {
+            text.textAutoResize = "WIDTH_AND_HEIGHT";
+          }
+          text.x = x;
+          text.y = y;
+        });
+        figma.commitUndo();
+        return { type: request.type, requestId: request.requestId, data: placement(text) };
+      }
+
       default:
         throw new Error(`Unknown request type: ${request.type}`);
     }

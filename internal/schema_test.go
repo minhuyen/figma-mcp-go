@@ -114,6 +114,26 @@ func TestValidateRPCWriteTools(t *testing.T) {
 		{"create_shape opacity above 1", "create_shape", map[string]interface{}{"shape": "RECTANGLE", "width": float64(10), "height": float64(10), "opacity": float64(2)}, "opacity must be a number from 0 to 1"},
 		{"create_shape bad effect", "create_shape", map[string]interface{}{"shape": "RECTANGLE", "width": float64(10), "height": float64(10), "effects": arr{obj{"type": "GLOW"}}}, "effects[0].type"},
 		{"create_shape bad parentId", "create_shape", map[string]interface{}{"shape": "RECTANGLE", "width": float64(10), "height": float64(10), "parentId": "x"}, "colon format"},
+
+		{"create_text ok", "create_text", map[string]interface{}{"text": "Track gold live", "fontSize": float64(160)}, ""},
+		{"create_text full ok", "create_text", map[string]interface{}{"text": "Hi", "parentId": "1:2", "name": "Headline", "x": float64(10), "y": float64(20), "fontFamily": "SF Pro Display", "fontStyle": "Bold", "fontSize": float64(96), "fills": arr{obj{"type": "SOLID", "color": "#FFFFFF"}}, "textAlignHorizontal": "CENTER", "width": float64(1200), "lineHeight": float64(104), "letterSpacing": float64(-1.5)}, ""},
+		{"create_text empty text ok", "create_text", map[string]interface{}{"text": "", "fontSize": float64(12)}, ""},
+		{"create_text missing text", "create_text", map[string]interface{}{"fontSize": float64(12)}, "text is required"},
+		{"create_text text not string", "create_text", map[string]interface{}{"text": float64(1), "fontSize": float64(12)}, "text is required"},
+		{"create_text missing fontSize", "create_text", map[string]interface{}{"text": "Hi"}, "fontSize is required"},
+		{"create_text zero fontSize", "create_text", map[string]interface{}{"text": "Hi", "fontSize": float64(0)}, "fontSize must be a number greater than 0"},
+		{"create_text fontSize not number", "create_text", map[string]interface{}{"text": "Hi", "fontSize": "12"}, "fontSize must be a number greater than 0"},
+		{"create_text empty fontFamily", "create_text", map[string]interface{}{"text": "Hi", "fontSize": float64(12), "fontFamily": ""}, "fontFamily must be a non-empty string"},
+		{"create_text fontStyle not string", "create_text", map[string]interface{}{"text": "Hi", "fontSize": float64(12), "fontStyle": float64(1)}, "fontStyle must be a non-empty string"},
+		{"create_text bad align", "create_text", map[string]interface{}{"text": "Hi", "fontSize": float64(12), "textAlignHorizontal": "JUSTIFIED"}, "textAlignHorizontal must be LEFT, CENTER or RIGHT, got: JUSTIFIED"},
+		{"create_text zero width", "create_text", map[string]interface{}{"text": "Hi", "fontSize": float64(12), "width": float64(0)}, "width must be greater than 0"},
+		{"create_text width not number", "create_text", map[string]interface{}{"text": "Hi", "fontSize": float64(12), "width": "10"}, "width must be a number"},
+		{"create_text zero lineHeight", "create_text", map[string]interface{}{"text": "Hi", "fontSize": float64(12), "lineHeight": float64(0)}, "lineHeight must be greater than 0"},
+		{"create_text letterSpacing not number", "create_text", map[string]interface{}{"text": "Hi", "fontSize": float64(12), "letterSpacing": "1"}, "letterSpacing must be a number"},
+		{"create_text bad fill", "create_text", map[string]interface{}{"text": "Hi", "fontSize": float64(12), "fills": arr{obj{"type": "SOLID", "color": "white"}}}, "fills[0].color"},
+		{"create_text bad parentId", "create_text", map[string]interface{}{"text": "Hi", "fontSize": float64(12), "parentId": "p"}, "colon format"},
+		{"create_text name not string", "create_text", map[string]interface{}{"text": "Hi", "fontSize": float64(12), "name": float64(1)}, "name must be a string"},
+		{"create_text non-number y", "create_text", map[string]interface{}{"text": "Hi", "fontSize": float64(12), "y": "1"}, "y must be a number"},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {

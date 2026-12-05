@@ -29,7 +29,7 @@ func call(t *testing.T, s *server.MCPServer, method string, params interface{}) 
 func TestWriteToolsAreRegistered(t *testing.T) {
 	out := call(t, newTestServer(), "tools/list", map[string]interface{}{})
 	raw, _ := json.Marshal(out)
-	for _, name := range []string{"set_text", "find_replace_text", "import_image", "duplicate_nodes", "create_section", "move_nodes", "delete_nodes", "set_text_style", "create_frame", "create_shape"} {
+	for _, name := range []string{"set_text", "find_replace_text", "import_image", "duplicate_nodes", "create_section", "move_nodes", "delete_nodes", "set_text_style", "create_frame", "create_shape", "create_text"} {
 		if !strings.Contains(string(raw), `"name":"`+name+`"`) {
 			t.Errorf("tool %s is not registered", name)
 		}
@@ -50,6 +50,7 @@ func TestWriteToolsRejectInvalidInputLocally(t *testing.T) {
 		"set_text_style":    {"nodeId": "1:2"},
 		"create_frame":      {"width": float64(100)},
 		"create_shape":      {"shape": "STAR", "width": float64(10), "height": float64(10)},
+		"create_text":       {"text": "Hi"},
 	}
 	for tool, args := range cases {
 		out := call(t, s, "tools/call", map[string]interface{}{"name": tool, "arguments": args})

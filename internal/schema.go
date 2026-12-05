@@ -273,6 +273,53 @@ func ValidateRPC(tool string, nodeIDs []string, params map[string]interface{}) s
 			}
 		}
 
+	case "create_text":
+		if _, ok := params["text"].(string); !ok {
+			return "text is required"
+		}
+		if v, ok := params["fontSize"]; !ok {
+			return "fontSize is required"
+		} else if n, isNum := v.(float64); !isNum || n <= 0 {
+			return "fontSize must be a number greater than 0"
+		}
+		for _, key := range []string{"fontFamily", "fontStyle"} {
+			if v, ok := params[key]; ok {
+				if str, isStr := v.(string); !isStr || str == "" {
+					return fmt.Sprintf("%s must be a non-empty string", key)
+				}
+			}
+		}
+		if v, ok := params["name"]; ok {
+			if _, isStr := v.(string); !isStr {
+				return "name must be a string"
+			}
+		}
+		if msg := optionalNodeID(params, "parentId"); msg != "" {
+			return msg
+		}
+		if msg := optionalNumbers(params, "x", "y", "letterSpacing"); msg != "" {
+			return msg
+		}
+		for _, key := range []string{"width", "lineHeight"} {
+			if v, ok := params[key]; ok {
+				n, isNum := v.(float64)
+				if !isNum {
+					return fmt.Sprintf("%s must be a number", key)
+				}
+				if n <= 0 {
+					return fmt.Sprintf("%s must be greater than 0", key)
+				}
+			}
+		}
+		if v, ok := params["textAlignHorizontal"]; ok {
+			if a, _ := v.(string); a != "LEFT" && a != "CENTER" && a != "RIGHT" {
+				return fmt.Sprintf("textAlignHorizontal must be LEFT, CENTER or RIGHT, got: %s", describeValue(v))
+			}
+		}
+		if msg := validatePaints(params, "fills"); msg != "" {
+			return msg
+		}
+
 	case "move_nodes":
 		if msg := nodeIDList(params, true); msg != "" {
 			return msg

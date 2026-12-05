@@ -332,6 +332,25 @@ func RegisterTools(s *server.MCPServer, node *Node) {
 		mcp.WithNumber("opacity", mcp.Description("Layer opacity from 0 to 1")),
 		mcp.WithArray("effects", mcp.Description("Array of effects, e.g. [{\"type\":\"DROP_SHADOW\",\"color\":\"#00000040\",\"offsetX\":0,\"offsetY\":24,\"radius\":48}]. [] clears the effects.")),
 	), makeEditHandler(node, "create_shape", "shape", "parentId", "name", "x", "y", "width", "height", "fills", "strokes", "strokeWeight", "cornerRadius", "opacity", "effects"))
+
+	s.AddTool(mcp.NewTool("create_text",
+		mcp.WithDescription("Create a text layer. Loads the font first; a font that is not installed is refused with the styles of that family that are (nothing is created). Without width the text is one line of auto width; with width it is fixed-width, auto-height and wraps. Goes into parentId, or the current page. "+paintHelp+" Inputs are checked before anything is created; one Cmd+Z undoes the call. Returns the text layer's id, name, type, parentId and bounds."),
+		mcp.WithString("text", mcp.Required(), mcp.Description("The characters; a newline starts a new line")),
+		mcp.WithNumber("fontSize", mcp.Required(), mcp.Description("Font size in px, greater than 0")),
+		mcp.WithString("fontFamily", mcp.Description("Font family (default 'Inter')")),
+		mcp.WithString("fontStyle", mcp.Description("Font style as Figma names it, e.g. 'Regular', 'Medium', 'Bold' (default 'Regular')")),
+		mcp.WithString("parentId",
+			mcp.Description("Optional PAGE, FRAME, SECTION, GROUP or COMPONENT to create the text in, colon format (default: the current page)."),
+		),
+		mcp.WithString("name", mcp.Description("Layer name (default: Figma names it after the text)")),
+		mcp.WithNumber("x", mcp.Description("X position relative to the parent (default 0)")),
+		mcp.WithNumber("y", mcp.Description("Y position relative to the parent (default 0)")),
+		mcp.WithArray("fills", mcp.Description("Array of paints for the text colour (default black: [{\"type\":\"SOLID\",\"color\":\"#000000\"}]).")),
+		mcp.WithString("textAlignHorizontal", mcp.Description("LEFT, CENTER or RIGHT")),
+		mcp.WithNumber("width", mcp.Description("Fixed width in px, greater than 0; the text wraps and the height follows. Omit for auto width.")),
+		mcp.WithNumber("lineHeight", mcp.Description("Line height in px, greater than 0")),
+		mcp.WithNumber("letterSpacing", mcp.Description("Letter spacing in px (may be negative)")),
+	), makeEditHandler(node, "create_text", "text", "fontSize", "fontFamily", "fontStyle", "parentId", "name", "x", "y", "fills", "textAlignHorizontal", "width", "lineHeight", "letterSpacing"))
 }
 
 // RegisterPrompts registers MCP prompts on the server.
