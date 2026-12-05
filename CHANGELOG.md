@@ -6,6 +6,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+## [0.4.0] - 2026-12-05
+
 ### Added
 
 - `import_image` takes `imagePath`, a local PNG, JPEG or GIF that the server reads and sends on, so no image server or pasted base64 is needed. It follows the `save_screenshots` location rule (working directory or the OS temp dir) and is capped at 32 MB. Pass it or `imageData`, not both.
@@ -86,7 +88,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 Forked from `vkhanhqui/figma-mcp-go`, which provided the leader/follower server, the WebSocket bridge to the Figma plugin, and 14 read-only tools: `get_document`, `get_metadata`, `get_selection`, `get_node`, `get_nodes_info`, `get_design_context`, `scan_text_nodes`, `scan_nodes_by_types`, `get_styles`, `get_variable_defs`, `get_local_components`, `get_annotations`, `get_screenshot` and `save_screenshots`.
 
-[Unreleased]: https://github.com/minhuyen/figma-mcp-go/compare/v0.3.0...HEAD
+[Unreleased]: https://github.com/minhuyen/figma-mcp-go/compare/v0.4.0...HEAD
+[0.4.0]: https://github.com/minhuyen/figma-mcp-go/compare/v0.3.0...v0.4.0
 [0.3.0]: https://github.com/minhuyen/figma-mcp-go/compare/v0.2.2...v0.3.0
 [0.2.2]: https://github.com/minhuyen/figma-mcp-go/compare/v0.2.1...v0.2.2
 [0.2.1]: https://github.com/minhuyen/figma-mcp-go/compare/v0.2.0...v0.2.1
