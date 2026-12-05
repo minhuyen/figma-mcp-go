@@ -367,6 +367,42 @@ const buildEffects = (effects, label) => {
   return effects.map((effect, i) => buildEffect(effect, `${label}[${i}]`));
 };
 
+// ── Creating nodes ───────────────────────────────────────────────────────────
+
+const requireSize = (params) => {
+  for (const key of ["width", "height"]) {
+    if (!(isNumber(params[key]) && params[key] > 0)) throw new Error(`${key} must be a number greater than 0`);
+  }
+  return { width: params.width, height: params.height };
+};
+
+const checkNumberInRange = (value, key, min, max) => {
+  if (value === undefined) return;
+  if (!(isNumber(value) && value >= min && (max === undefined || value <= max))) {
+    throw new Error(max === undefined ? `${key} must be a number of ${min} or more` : `${key} must be a number from ${min} to ${max}`);
+  }
+};
+
+// The container a new node goes into: parentId (checked), or the current page.
+const resolveParent = async (parentId) => (parentId ? resolveTarget(parentId) : figma.currentPage);
+
+// Appends a node that a create* call made and runs `apply` on it; if Figma refuses any
+// step the node is removed again, so a failed call leaves nothing behind.
+const placeNew = (node, target, apply) => {
+  try {
+    target.appendChild(node);
+    apply(node);
+  } catch (error) {
+    if (!node.removed) node.remove();
+    throw error;
+  }
+};
+
+const positionOf = (params) => ({
+  x: isNumber(params.x) ? params.x : 0,
+  y: isNumber(params.y) ? params.y : 0,
+});
+
 // describeError turns anything thrown into readable text. Figma's sandbox can
 // reject with values that are not Error instances (a failed fetch), and
 // String() of those is "[object Object]".
@@ -919,6 +955,64 @@ const handleRequest = async (request) => {
 
         const moved = nodes.map(placement);
         return { type: request.type, requestId: request.requestId, data: { count: moved.length, moved } };
+      }
+
+      case "create_frame": {
+        const params = request.params || {};
+        // Check and parse every input before creating anything.
+        const size = requireSize(params);
+        checkNumberInRange(params.cornerRadius, "cornerRadius", 0);
+        if (params.clipsContent !== undefined && typeof params.clipsContent !== "boolean") throw new Error("clipsContent must be a boolean");
+        const fills = params.fills === undefined ? undefined : buildPaints(params.fills, "fills", size);
+        const target = await resolveParent(params.parentId);
+        const { x, y } = positionOf(params);
+
+        const frame = figma.createFrame();
+        placeNew(frame, target, () => {
+          frame.name = typeof params.name === "string" && params.name !== "" ? params.name : "Frame";
+          frame.resize(size.width, size.height);
+          frame.x = x;
+          frame.y = y;
+          if (fills) frame.fills = fills;
+          if (params.cornerRadius !== undefined) frame.cornerRadius = params.cornerRadius;
+          frame.clipsContent = params.clipsContent === undefined ? true : params.clipsContent;
+        });
+        figma.commitUndo();
+        return { type: request.type, requestId: request.requestId, data: placement(frame) };
+      }
+
+      case "create_shape": {
+        const params = request.params || {};
+        if (params.shape !== "RECTANGLE" && params.shape !== "ELLIPSE") {
+          throw new Error(`shape must be RECTANGLE or ELLIPSE, got: ${String(params.shape)}`);
+        }
+        const size = requireSize(params);
+        if (params.cornerRadius !== undefined && params.shape !== "RECTANGLE") throw new Error("cornerRadius applies to RECTANGLE only");
+        checkNumberInRange(params.cornerRadius, "cornerRadius", 0);
+        if (params.strokeWeight !== undefined && params.strokes === undefined) throw new Error("strokeWeight needs strokes");
+        checkNumberInRange(params.strokeWeight, "strokeWeight", 0);
+        checkNumberInRange(params.opacity, "opacity", 0, 1);
+        const fills = params.fills === undefined ? undefined : buildPaints(params.fills, "fills", size);
+        const strokes = params.strokes === undefined ? undefined : buildPaints(params.strokes, "strokes", size);
+        const effects = params.effects === undefined ? undefined : buildEffects(params.effects, "effects");
+        const target = await resolveParent(params.parentId);
+        const { x, y } = positionOf(params);
+
+        const shape = params.shape === "RECTANGLE" ? figma.createRectangle() : figma.createEllipse();
+        placeNew(shape, target, () => {
+          shape.name = typeof params.name === "string" && params.name !== "" ? params.name : (params.shape === "RECTANGLE" ? "Rectangle" : "Ellipse");
+          shape.resize(size.width, size.height);
+          shape.x = x;
+          shape.y = y;
+          if (fills) shape.fills = fills;
+          if (strokes) shape.strokes = strokes;
+          if (params.strokeWeight !== undefined) shape.strokeWeight = params.strokeWeight;
+          if (params.cornerRadius !== undefined) shape.cornerRadius = params.cornerRadius;
+          if (params.opacity !== undefined) shape.opacity = params.opacity;
+          if (effects) shape.effects = effects;
+        });
+        figma.commitUndo();
+        return { type: request.type, requestId: request.requestId, data: placement(shape) };
       }
 
       default:

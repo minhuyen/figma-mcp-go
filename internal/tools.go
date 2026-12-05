@@ -15,6 +15,11 @@ import (
 	"github.com/mark3labs/mcp-go/server"
 )
 
+// paintHelp and effectHelp describe the shapes that fills, strokes and effects take
+// (validated by validatePaints and validateEffects, built by plugin/code.js).
+const paintHelp = "Paints (fills, strokes): {type:'SOLID', color:'#RRGGBB' or '#RRGGBBAA', opacity?} or {type:'GRADIENT_LINEAR', angle (degrees, 0 = left to right, 90 = top to bottom; default 0), stops:[{color, position 0..1}] (2 or more)} or {type:'GRADIENT_RADIAL', stops} (centered)."
+const effectHelp = "Effects: {type:'DROP_SHADOW' or 'INNER_SHADOW', color, offsetX?, offsetY?, radius, spread?} or {type:'LAYER_BLUR' or 'BACKGROUND_BLUR', radius}."
+
 // RegisterTools registers all MCP tools on the server: 14 read-only tools and
 // 3 edit tools (set_text, find_replace_text, import_image) that change the document.
 func RegisterTools(s *server.MCPServer, node *Node) {
@@ -293,6 +298,40 @@ func RegisterTools(s *server.MCPServer, node *Node) {
 		mcp.WithNumber("offsetX", mcp.Description("Horizontal shift of each node")),
 		mcp.WithNumber("offsetY", mcp.Description("Vertical shift of each node")),
 	), makeEditHandler(node, "move_nodes", "nodeIds", "parentId", "x", "y", "offsetX", "offsetY"))
+
+	s.AddTool(mcp.NewTool("create_frame",
+		mcp.WithDescription("Create a frame (a container with a fill, corner radius and clipping) with an explicit size. Goes into parentId, or the current page. fills, if omitted, keep Figma's default (white); pass [] for none. "+paintHelp+" Inputs are checked before anything is created; one Cmd+Z undoes the call. Returns the frame's id, name, type, parentId and bounds."),
+		mcp.WithString("parentId",
+			mcp.Description("Optional PAGE, FRAME, SECTION, GROUP or COMPONENT to create the frame in, colon format (default: the current page)."),
+		),
+		mcp.WithString("name", mcp.Description("Name of the new frame (default 'Frame')")),
+		mcp.WithNumber("x", mcp.Description("X position relative to the parent (default 0)")),
+		mcp.WithNumber("y", mcp.Description("Y position relative to the parent (default 0)")),
+		mcp.WithNumber("width", mcp.Required(), mcp.Description("Width in px, greater than 0")),
+		mcp.WithNumber("height", mcp.Required(), mcp.Description("Height in px, greater than 0")),
+		mcp.WithArray("fills", mcp.Description("Array of paints, e.g. [{\"type\":\"GRADIENT_LINEAR\",\"angle\":90,\"stops\":[{\"color\":\"#0B1020\",\"position\":0},{\"color\":\"#2A3F8F\",\"position\":1}]}]. [] clears the fills.")),
+		mcp.WithNumber("cornerRadius", mcp.Description("Corner radius in px, 0 or more")),
+		mcp.WithBoolean("clipsContent", mcp.Description("Clip children to the frame (default true)")),
+	), makeEditHandler(node, "create_frame", "parentId", "name", "x", "y", "width", "height", "fills", "cornerRadius", "clipsContent"))
+
+	s.AddTool(mcp.NewTool("create_shape",
+		mcp.WithDescription("Create a rectangle or an ellipse with an explicit size. Goes into parentId, or the current page. Unset properties keep Figma's defaults; pass fills [] or strokes [] for none. "+paintHelp+" "+effectHelp+" Inputs are checked before anything is created; one Cmd+Z undoes the call. Returns the shape's id, name, type, parentId and bounds."),
+		mcp.WithString("shape", mcp.Required(), mcp.Description("RECTANGLE or ELLIPSE")),
+		mcp.WithString("parentId",
+			mcp.Description("Optional PAGE, FRAME, SECTION, GROUP or COMPONENT to create the shape in, colon format (default: the current page)."),
+		),
+		mcp.WithString("name", mcp.Description("Name of the new shape (default 'Rectangle' or 'Ellipse')")),
+		mcp.WithNumber("x", mcp.Description("X position relative to the parent (default 0)")),
+		mcp.WithNumber("y", mcp.Description("Y position relative to the parent (default 0)")),
+		mcp.WithNumber("width", mcp.Required(), mcp.Description("Width in px, greater than 0")),
+		mcp.WithNumber("height", mcp.Required(), mcp.Description("Height in px, greater than 0")),
+		mcp.WithArray("fills", mcp.Description("Array of paints; [] clears the fills.")),
+		mcp.WithArray("strokes", mcp.Description("Array of paints for the outline; [] for none.")),
+		mcp.WithNumber("strokeWeight", mcp.Description("Stroke width in px, 0 or more; needs strokes")),
+		mcp.WithNumber("cornerRadius", mcp.Description("Corner radius in px, 0 or more; RECTANGLE only")),
+		mcp.WithNumber("opacity", mcp.Description("Layer opacity from 0 to 1")),
+		mcp.WithArray("effects", mcp.Description("Array of effects, e.g. [{\"type\":\"DROP_SHADOW\",\"color\":\"#00000040\",\"offsetX\":0,\"offsetY\":24,\"radius\":48}]. [] clears the effects.")),
+	), makeEditHandler(node, "create_shape", "shape", "parentId", "name", "x", "y", "width", "height", "fills", "strokes", "strokeWeight", "cornerRadius", "opacity", "effects"))
 }
 
 // RegisterPrompts registers MCP prompts on the server.

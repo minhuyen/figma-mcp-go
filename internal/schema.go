@@ -222,6 +222,57 @@ func ValidateRPC(tool string, nodeIDs []string, params map[string]interface{}) s
 			return "padding must not be negative"
 		}
 
+	case "create_frame":
+		if msg := validateNewNodeBox(params); msg != "" {
+			return msg
+		}
+		if msg := validatePaints(params, "fills"); msg != "" {
+			return msg
+		}
+		if msg := optionalMinNumber(params, "cornerRadius", 0); msg != "" {
+			return msg
+		}
+		if v, ok := params["clipsContent"]; ok {
+			if _, isBool := v.(bool); !isBool {
+				return "clipsContent must be a boolean"
+			}
+		}
+
+	case "create_shape":
+		shape, _ := params["shape"].(string)
+		if shape != "RECTANGLE" && shape != "ELLIPSE" {
+			return fmt.Sprintf("shape must be RECTANGLE or ELLIPSE, got: %s", describeValue(params["shape"]))
+		}
+		if msg := validateNewNodeBox(params); msg != "" {
+			return msg
+		}
+		if _, ok := params["cornerRadius"]; ok && shape != "RECTANGLE" {
+			return "cornerRadius applies to RECTANGLE only"
+		}
+		if msg := optionalMinNumber(params, "cornerRadius", 0); msg != "" {
+			return msg
+		}
+		if _, ok := params["strokeWeight"]; ok {
+			if _, hasStrokes := params["strokes"]; !hasStrokes {
+				return "strokeWeight needs strokes"
+			}
+		}
+		if msg := optionalMinNumber(params, "strokeWeight", 0); msg != "" {
+			return msg
+		}
+		if msg := optionalOpacity(params); msg != "" {
+			return msg
+		}
+		for _, check := range []func() string{
+			func() string { return validatePaints(params, "fills") },
+			func() string { return validatePaints(params, "strokes") },
+			func() string { return validateEffects(params, "effects") },
+		} {
+			if msg := check(); msg != "" {
+				return msg
+			}
+		}
+
 	case "move_nodes":
 		if msg := nodeIDList(params, true); msg != "" {
 			return msg
@@ -301,6 +352,60 @@ func optionalNumbers(params map[string]interface{}, keys ...string) string {
 				return fmt.Sprintf("%s must be a number", key)
 			}
 		}
+	}
+	return ""
+}
+
+// validateNewNodeBox checks what create_frame and create_shape share: name, parentId, x, y
+// and a required, positive width and height.
+func validateNewNodeBox(params map[string]interface{}) string {
+	if v, ok := params["name"]; ok {
+		if _, isStr := v.(string); !isStr {
+			return "name must be a string"
+		}
+	}
+	if msg := optionalNodeID(params, "parentId"); msg != "" {
+		return msg
+	}
+	if msg := optionalNumbers(params, "x", "y"); msg != "" {
+		return msg
+	}
+	for _, key := range []string{"width", "height"} {
+		v, ok := params[key]
+		if !ok {
+			return fmt.Sprintf("%s is required", key)
+		}
+		n, isNum := v.(float64)
+		if !isNum {
+			return fmt.Sprintf("%s must be a number", key)
+		}
+		if n <= 0 {
+			return fmt.Sprintf("%s must be greater than 0", key)
+		}
+	}
+	return ""
+}
+
+// optionalMinNumber checks that key, when present, is a number of at least min.
+func optionalMinNumber(params map[string]interface{}, key string, min float64) string {
+	v, ok := params[key]
+	if !ok {
+		return ""
+	}
+	if n, isNum := v.(float64); !isNum || n < min {
+		return fmt.Sprintf("%s must be a number of %v or more", key, min)
+	}
+	return ""
+}
+
+// optionalOpacity checks params["opacity"], when present, is a number from 0 to 1.
+func optionalOpacity(params map[string]interface{}) string {
+	v, ok := params["opacity"]
+	if !ok {
+		return ""
+	}
+	if n, isNum := v.(float64); !isNum || n < 0 || n > 1 {
+		return "opacity must be a number from 0 to 1"
 	}
 	return ""
 }

@@ -15,6 +15,7 @@ const plain = (value) => JSON.parse(JSON.stringify(value));
 // `figmaExtra` adds or overrides members of the stub (createFrame, loadFontAsync, ...).
 function load(nodes = {}, figmaExtra = {}) {
   const calls = { commitUndo: 0 };
+  const page = stubPage();
   const figma = {
     showUI() {},
     on() {},
@@ -34,7 +35,7 @@ function load(nodes = {}, figmaExtra = {}) {
     context,
   );
   const run = (type, params) => context.handleRequest({ type, requestId: 'r', params });
-  return { run, calls, context, figma };
+  return { run, calls, context, figma, page };
 }
 
 // A stub of what figma.createFrame()/createRectangle()/... return: a container-ish node
@@ -64,6 +65,22 @@ function stubNode(type, extra = {}) {
   return node;
 }
 
-const page = { id: '0:1', type: 'PAGE', name: 'Page', parent: null, children: [], selection: [], appendChild(child) { child.parent = this; this.children.push(child); } };
+// The current page. Its loadAsync is only called for a page that is not the current one.
+function stubPage() {
+  return {
+    id: '0:1',
+    type: 'PAGE',
+    name: 'Page',
+    parent: null,
+    children: [],
+    selection: [],
+    appendChild(child) {
+      if (child.parent) child.parent.children = child.parent.children.filter((c) => c !== child);
+      child.parent = this;
+      this.children.push(child);
+    },
+    loadAsync: async () => {},
+  };
+}
 
-module.exports = { load, plain, stubNode, page };
+module.exports = { load, plain, stubNode, stubPage };

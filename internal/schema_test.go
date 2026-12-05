@@ -87,6 +87,33 @@ func TestValidateRPCWriteTools(t *testing.T) {
 		{"move xy with many nodes", "move_nodes", map[string]interface{}{"nodeIds": []interface{}{"1:2", "3:4"}, "x": float64(0)}, "exactly one"},
 		{"move x with offsetX", "move_nodes", map[string]interface{}{"nodeIds": []interface{}{"1:2"}, "x": float64(0), "offsetX": float64(1)}, "not both"},
 		{"move non-number offset", "move_nodes", map[string]interface{}{"nodeIds": []interface{}{"1:2"}, "offsetY": "1"}, "offsetY must be a number"},
+
+		{"create_frame ok", "create_frame", map[string]interface{}{"width": float64(3840), "height": float64(1646)}, ""},
+		{"create_frame full ok", "create_frame", map[string]interface{}{"name": "Header", "parentId": "1:2", "x": float64(-10), "y": float64(20), "width": float64(3840), "height": float64(1646), "fills": arr{obj{"type": "SOLID", "color": "#112233"}}, "cornerRadius": float64(0), "clipsContent": false}, ""},
+		{"create_frame no fills ok", "create_frame", map[string]interface{}{"width": float64(10), "height": float64(10), "fills": arr{}}, ""},
+		{"create_frame missing width", "create_frame", map[string]interface{}{"height": float64(10)}, "width is required"},
+		{"create_frame missing height", "create_frame", map[string]interface{}{"width": float64(10)}, "height is required"},
+		{"create_frame zero width", "create_frame", map[string]interface{}{"width": float64(0), "height": float64(10)}, "width must be greater than 0"},
+		{"create_frame width not number", "create_frame", map[string]interface{}{"width": "10", "height": float64(10)}, "width must be a number"},
+		{"create_frame name not string", "create_frame", map[string]interface{}{"width": float64(10), "height": float64(10), "name": float64(1)}, "name must be a string"},
+		{"create_frame bad parentId", "create_frame", map[string]interface{}{"width": float64(10), "height": float64(10), "parentId": "p"}, "colon format"},
+		{"create_frame non-number x", "create_frame", map[string]interface{}{"width": float64(10), "height": float64(10), "x": "1"}, "x must be a number"},
+		{"create_frame bad fill", "create_frame", map[string]interface{}{"width": float64(10), "height": float64(10), "fills": arr{obj{"type": "SOLID", "color": "red"}}}, "fills[0].color"},
+		{"create_frame negative radius", "create_frame", map[string]interface{}{"width": float64(10), "height": float64(10), "cornerRadius": float64(-1)}, "cornerRadius must be a number of 0 or more"},
+		{"create_frame clipsContent not bool", "create_frame", map[string]interface{}{"width": float64(10), "height": float64(10), "clipsContent": "yes"}, "clipsContent must be a boolean"},
+
+		{"create_shape rectangle ok", "create_shape", map[string]interface{}{"shape": "RECTANGLE", "width": float64(100), "height": float64(50), "cornerRadius": float64(12)}, ""},
+		{"create_shape ellipse full ok", "create_shape", map[string]interface{}{"shape": "ELLIPSE", "parentId": "1:2", "name": "Glow", "x": float64(1), "y": float64(2), "width": float64(100), "height": float64(100), "fills": arr{obj{"type": "GRADIENT_RADIAL", "stops": arr{obj{"color": "#FFFFFF", "position": float64(0)}, obj{"color": "#FFFFFF00", "position": float64(1)}}}}, "strokes": arr{obj{"type": "SOLID", "color": "#000000"}}, "strokeWeight": float64(2), "opacity": 0.5, "effects": arr{obj{"type": "LAYER_BLUR", "radius": float64(40)}}}, ""},
+		{"create_shape missing shape", "create_shape", map[string]interface{}{"width": float64(10), "height": float64(10)}, "shape must be RECTANGLE or ELLIPSE"},
+		{"create_shape unknown shape", "create_shape", map[string]interface{}{"shape": "STAR", "width": float64(10), "height": float64(10)}, "shape must be RECTANGLE or ELLIPSE, got: STAR"},
+		{"create_shape missing height", "create_shape", map[string]interface{}{"shape": "RECTANGLE", "width": float64(10)}, "height is required"},
+		{"create_shape corner radius on ellipse", "create_shape", map[string]interface{}{"shape": "ELLIPSE", "width": float64(10), "height": float64(10), "cornerRadius": float64(4)}, "cornerRadius applies to RECTANGLE only"},
+		{"create_shape strokeWeight without strokes", "create_shape", map[string]interface{}{"shape": "RECTANGLE", "width": float64(10), "height": float64(10), "strokeWeight": float64(2)}, "strokeWeight needs strokes"},
+		{"create_shape negative strokeWeight", "create_shape", map[string]interface{}{"shape": "RECTANGLE", "width": float64(10), "height": float64(10), "strokes": arr{obj{"type": "SOLID", "color": "#000000"}}, "strokeWeight": float64(-1)}, "strokeWeight must be a number of 0 or more"},
+		{"create_shape bad stroke", "create_shape", map[string]interface{}{"shape": "RECTANGLE", "width": float64(10), "height": float64(10), "strokes": arr{obj{"type": "SOLID"}}}, "strokes[0].color"},
+		{"create_shape opacity above 1", "create_shape", map[string]interface{}{"shape": "RECTANGLE", "width": float64(10), "height": float64(10), "opacity": float64(2)}, "opacity must be a number from 0 to 1"},
+		{"create_shape bad effect", "create_shape", map[string]interface{}{"shape": "RECTANGLE", "width": float64(10), "height": float64(10), "effects": arr{obj{"type": "GLOW"}}}, "effects[0].type"},
+		{"create_shape bad parentId", "create_shape", map[string]interface{}{"shape": "RECTANGLE", "width": float64(10), "height": float64(10), "parentId": "x"}, "colon format"},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
