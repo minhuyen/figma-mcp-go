@@ -320,6 +320,67 @@ func ValidateRPC(tool string, nodeIDs []string, params map[string]interface{}) s
 			return msg
 		}
 
+	case "update_node":
+		nodeID, _ := params["nodeId"].(string)
+		if nodeID == "" {
+			return "nodeId is required"
+		}
+		if !ValidNodeID(nodeID) {
+			return fmt.Sprintf("nodeId must use colon format e.g. 4029:12345, got: %s", nodeID)
+		}
+		changes := 0
+		for _, key := range updateNodeFields {
+			if _, ok := params[key]; ok {
+				changes++
+			}
+		}
+		if changes == 0 {
+			return "pass at least one of " + strings.Join(updateNodeFields, ", ")
+		}
+		if v, ok := params["name"]; ok {
+			if str, isStr := v.(string); !isStr || str == "" {
+				return "name must be a non-empty string"
+			}
+		}
+		if msg := optionalNumbers(params, "x", "y", "rotation"); msg != "" {
+			return msg
+		}
+		for _, key := range []string{"width", "height", "scale"} {
+			if v, ok := params[key]; ok {
+				n, isNum := v.(float64)
+				if !isNum {
+					return fmt.Sprintf("%s must be a number", key)
+				}
+				if n <= 0 {
+					return fmt.Sprintf("%s must be greater than 0", key)
+				}
+			}
+		}
+		if _, hasScale := params["scale"]; hasScale {
+			_, hasWidth := params["width"]
+			_, hasHeight := params["height"]
+			if hasWidth || hasHeight {
+				return "scale cannot be combined with width or height"
+			}
+		}
+		for _, check := range []func() string{
+			func() string { return validatePaints(params, "fills") },
+			func() string { return validatePaints(params, "strokes") },
+			func() string { return optionalMinNumber(params, "strokeWeight", 0) },
+			func() string { return optionalMinNumber(params, "cornerRadius", 0) },
+			func() string { return optionalOpacity(params) },
+			func() string { return validateEffects(params, "effects") },
+		} {
+			if msg := check(); msg != "" {
+				return msg
+			}
+		}
+		if v, ok := params["visible"]; ok {
+			if _, isBool := v.(bool); !isBool {
+				return "visible must be a boolean"
+			}
+		}
+
 	case "move_nodes":
 		if msg := nodeIDList(params, true); msg != "" {
 			return msg
@@ -356,6 +417,12 @@ func ValidateRPC(tool string, nodeIDs []string, params map[string]interface{}) s
 	}
 
 	return ""
+}
+
+// updateNodeFields lists the properties update_node can change, in the order it reports them.
+var updateNodeFields = []string{
+	"name", "x", "y", "width", "height", "scale", "fills", "strokes", "strokeWeight",
+	"cornerRadius", "opacity", "effects", "visible", "rotation",
 }
 
 // imageServerOrigin is the only HTTP origin plugin/manifest.json allows besides the bridge.

@@ -351,6 +351,28 @@ func RegisterTools(s *server.MCPServer, node *Node) {
 		mcp.WithNumber("lineHeight", mcp.Description("Line height in px, greater than 0")),
 		mcp.WithNumber("letterSpacing", mcp.Description("Letter spacing in px (may be negative)")),
 	), makeEditHandler(node, "create_text", "text", "fontSize", "fontFamily", "fontStyle", "parentId", "name", "x", "y", "fills", "textAlignHorizontal", "width", "lineHeight", "letterSpacing"))
+
+	s.AddTool(mcp.NewTool("update_node",
+		mcp.WithDescription("Change properties of one node (frame, shape, text, instance, group, section): any of name, position, size, scale, fills, strokes, strokeWeight, cornerRadius, opacity, effects, visible and rotation. Every field is checked before anything changes: a field the node type does not support (fills on a GROUP, cornerRadius on an ELLIPSE) is refused with the node type and nothing is applied, and if Figma refuses a step the earlier ones are put back. One Cmd+Z undoes the call. Use scale, not width/height, to resize an instance such as a device mockup proportionally. width/height resize like dragging a handle. Layers inside an instance may be edited too (their paints are overridable); Figma decides whether it accepts their geometry. "+paintHelp+" "+effectHelp+" Returns the node's id, name, type, parentId, bounds and the list of updated fields."),
+		mcp.WithString("nodeId",
+			mcp.Required(),
+			mcp.Description("Node ID in colon format e.g. '4029:12345', or a layer inside an instance e.g. 'I1:2;3:4'. Not a page."),
+		),
+		mcp.WithString("name", mcp.Description("New layer name, not empty")),
+		mcp.WithNumber("x", mcp.Description("New x relative to the parent")),
+		mcp.WithNumber("y", mcp.Description("New y relative to the parent")),
+		mcp.WithNumber("width", mcp.Description("New width in px, greater than 0 (a text layer then wraps and keeps its height automatic)")),
+		mcp.WithNumber("height", mcp.Description("New height in px, greater than 0")),
+		mcp.WithNumber("scale", mcp.Description("Factor greater than 0 for Figma's rescale: size, stroke, corner radius and children scale together from the top-left. Not with width or height.")),
+		mcp.WithArray("fills", mcp.Description("Array of paints; [] clears the fills.")),
+		mcp.WithArray("strokes", mcp.Description("Array of paints for the outline; [] clears it.")),
+		mcp.WithNumber("strokeWeight", mcp.Description("Stroke width in px, 0 or more")),
+		mcp.WithNumber("cornerRadius", mcp.Description("Corner radius in px, 0 or more (not for an ELLIPSE)")),
+		mcp.WithNumber("opacity", mcp.Description("Layer opacity from 0 to 1")),
+		mcp.WithArray("effects", mcp.Description("Array of effects; [] clears the effects.")),
+		mcp.WithBoolean("visible", mcp.Description("Show or hide the layer")),
+		mcp.WithNumber("rotation", mcp.Description("Rotation in degrees, as Figma's rotation property")),
+	), makeEditHandler(node, "update_node", "nodeId", "name", "x", "y", "width", "height", "scale", "fills", "strokes", "strokeWeight", "cornerRadius", "opacity", "effects", "visible", "rotation"))
 }
 
 // RegisterPrompts registers MCP prompts on the server.

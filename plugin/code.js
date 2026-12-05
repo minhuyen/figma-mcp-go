@@ -403,6 +403,56 @@ const positionOf = (params) => ({
   y: isNumber(params.y) ? params.y : 0,
 });
 
+// ── update_node ──────────────────────────────────────────────────────────────
+
+// Reported in this order. A field is supported when the node has the property (or, for
+// width/height/scale, the method) in Figma; corner radius is also refused on an
+// ellipse, which only has it through Figma's shared mixin.
+const UPDATE_FIELDS = [
+  "name", "x", "y", "width", "height", "scale", "fills", "strokes", "strokeWeight",
+  "cornerRadius", "opacity", "effects", "visible", "rotation",
+];
+
+const UPDATE_SUPPORT = {
+  name: () => true,
+  x: (node) => "x" in node,
+  y: (node) => "y" in node,
+  width: (node) => typeof node.resize === "function",
+  height: (node) => typeof node.resize === "function",
+  scale: (node) => typeof node.rescale === "function",
+  fills: (node) => "fills" in node,
+  strokes: (node) => "strokes" in node,
+  strokeWeight: (node) => "strokeWeight" in node,
+  cornerRadius: (node) => "cornerRadius" in node && node.type !== "ELLIPSE",
+  opacity: (node) => "opacity" in node,
+  effects: (node) => "effects" in node,
+  visible: (node) => "visible" in node,
+  rotation: (node) => "rotation" in node,
+};
+
+// Checks the values of an update_node call (not what the node supports).
+const checkUpdateValues = (params) => {
+  if (params.name !== undefined && (typeof params.name !== "string" || params.name === "")) throw new Error("name must be a non-empty string");
+  for (const key of ["x", "y", "rotation"]) {
+    if (params[key] !== undefined && !isNumber(params[key])) throw new Error(`${key} must be a number`);
+  }
+  for (const key of ["width", "height", "scale"]) {
+    if (params[key] !== undefined && !(isNumber(params[key]) && params[key] > 0)) throw new Error(`${key} must be a number greater than 0`);
+  }
+  if (params.scale !== undefined && (params.width !== undefined || params.height !== undefined)) {
+    throw new Error("scale cannot be combined with width or height");
+  }
+  checkNumberInRange(params.strokeWeight, "strokeWeight", 0);
+  checkNumberInRange(params.cornerRadius, "cornerRadius", 0);
+  checkNumberInRange(params.opacity, "opacity", 0, 1);
+  if (params.visible !== undefined && typeof params.visible !== "boolean") throw new Error("visible must be a boolean");
+};
+
+const resizeNode = (node, width, height) => {
+  if (node.type === "SECTION" && typeof node.resizeWithoutConstraints === "function") node.resizeWithoutConstraints(width, height);
+  else node.resize(width, height);
+};
+
 // describeError turns anything thrown into readable text. Figma's sandbox can
 // reject with values that are not Error instances (a failed fetch), and
 // String() of those is "[object Object]".
@@ -1060,6 +1110,77 @@ const handleRequest = async (request) => {
         });
         figma.commitUndo();
         return { type: request.type, requestId: request.requestId, data: placement(text) };
+      }
+
+      case "update_node": {
+        const params = request.params || {};
+        if (!params.nodeId) throw new Error("nodeId is required for update_node");
+        const node = await figma.getNodeByIdAsync(params.nodeId);
+        if (!node) throw new Error(`Node not found: ${params.nodeId}`);
+        if (node.type === "DOCUMENT" || node.type === "PAGE") throw new Error(`Node ${params.nodeId} is a ${node.type}; update_node changes layers`);
+
+        // Check and parse every input before changing anything.
+        const fields = UPDATE_FIELDS.filter((key) => params[key] !== undefined);
+        if (fields.length === 0) throw new Error(`pass at least one of ${UPDATE_FIELDS.join(", ")}`);
+        checkUpdateValues(params);
+        const unsupported = fields.filter((key) => !UPDATE_SUPPORT[key](node));
+        if (unsupported.length > 0) {
+          throw new Error(`Node ${params.nodeId} is a ${node.type} and does not support ${unsupported.join(", ")}`);
+        }
+        // Gradients are shaped by the size the node will have.
+        const size = params.scale !== undefined
+          ? { width: node.width * params.scale, height: node.height * params.scale }
+          : { width: params.width !== undefined ? params.width : node.width, height: params.height !== undefined ? params.height : node.height };
+        const fills = params.fills === undefined ? undefined : buildPaints(params.fills, "fills", size);
+        const strokes = params.strokes === undefined ? undefined : buildPaints(params.strokes, "strokes", size);
+        const effects = params.effects === undefined ? undefined : buildEffects(params.effects, "effects");
+
+        // Figma can still refuse a step; put back what was already changed so the call
+        // applies all of its fields or none.
+        const reverts = [];
+        const setProp = (key, value) => {
+          const before = node[key];
+          node[key] = value;
+          reverts.push(() => { node[key] = before; });
+        };
+        try {
+          if (params.scale !== undefined) {
+            node.rescale(params.scale);
+            reverts.push(() => node.rescale(1 / params.scale));
+          }
+          if (params.width !== undefined || params.height !== undefined) {
+            const before = { width: node.width, height: node.height, autoResize: node.textAutoResize };
+            resizeNode(node, params.width !== undefined ? params.width : before.width, params.height !== undefined ? params.height : before.height);
+            reverts.push(() => {
+              resizeNode(node, before.width, before.height);
+              if (before.autoResize !== undefined) node.textAutoResize = before.autoResize;
+            });
+            // resize fixes a text box in both directions; a width alone should still let the height follow.
+            if (node.type === "TEXT" && params.height === undefined) node.textAutoResize = "HEIGHT";
+          }
+          if (params.rotation !== undefined) setProp("rotation", params.rotation);
+          if (params.x !== undefined) setProp("x", params.x);
+          if (params.y !== undefined) setProp("y", params.y);
+          if (params.name !== undefined) setProp("name", params.name);
+          if (fills) setProp("fills", fills);
+          if (strokes) setProp("strokes", strokes);
+          if (params.strokeWeight !== undefined) setProp("strokeWeight", params.strokeWeight);
+          if (params.cornerRadius !== undefined) setProp("cornerRadius", params.cornerRadius);
+          if (params.opacity !== undefined) setProp("opacity", params.opacity);
+          if (effects) setProp("effects", effects);
+          if (params.visible !== undefined) setProp("visible", params.visible);
+        } catch (error) {
+          for (const revert of reverts.reverse()) {
+            try {
+              revert();
+            } catch (_) {
+              // best effort: the original error is the one to report
+            }
+          }
+          throw error;
+        }
+        figma.commitUndo();
+        return { type: request.type, requestId: request.requestId, data: { ...placement(node), updated: fields } };
       }
 
       default:
