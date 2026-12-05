@@ -238,6 +238,135 @@ const placement = (node) => ({
   height: node.height,
 });
 
+// ── Paints and effects ───────────────────────────────────────────────────────
+// One parser for the `fills`, `strokes` and `effects` arguments of create_frame,
+// create_shape, create_text and update_node. internal/schema.go validates the same
+// shapes with the same messages; every function here throws an Error that names the
+// offending argument (fills[1].stops[0].color ...) and builds plain values without
+// touching the document, so a caller can parse everything before it changes anything.
+
+const isNumber = (value) => typeof value === "number" && Number.isFinite(value);
+const isPlainObject = (value) => typeof value === "object" && value !== null && !Array.isArray(value);
+
+const round10 = (n) => {
+  const r = Math.round(n * 1e10) / 1e10;
+  return r === 0 ? 0 : r; // also turns -0 into 0
+};
+
+// "#RRGGBB" or "#RRGGBBAA" to {r, g, b, a}, each 0..1.
+const parseHexColor = (value, label) => {
+  if (typeof value !== "string" || !/^#([0-9a-fA-F]{6}|[0-9a-fA-F]{8})$/.test(value)) {
+    throw new Error(`${label} must be #RRGGBB or #RRGGBBAA, got: ${String(value)}`);
+  }
+  const channel = (i) => parseInt(value.slice(1 + 2 * i, 3 + 2 * i), 16) / 255;
+  return { r: channel(0), g: channel(1), b: channel(2), a: value.length === 9 ? channel(3) : 1 };
+};
+
+// Figma's gradientTransform maps the node's normalized (0..1) coordinates to gradient
+// space, where the ramp runs along x from 0 to 1 on the line y = 0.5. angleDeg is
+// measured like CSS but with 0 = left to right and 90 = top to bottom. The angle is
+// taken in pixels, so on a wide node 45 degrees is a true diagonal, and the ramp is
+// as long as the node's extent along that direction: the corners it points at get
+// exactly the first and last stop. width/height default to a square.
+const gradientTransformFromAngle = (angleDeg, width, height) => {
+  const w = width > 0 ? width : 1;
+  const h = height > 0 ? height : 1;
+  const rad = (angleDeg * Math.PI) / 180;
+  const dx = Math.cos(rad);
+  const dy = Math.sin(rad);
+  const length = Math.abs(w * dx) + Math.abs(h * dy);
+  // Row 0 is the position along the ramp: the pixel offset from the centre, projected
+  // on the direction and divided by the ramp length, plus 0.5.
+  const a = (w * dx) / length;
+  const b = (h * dy) / length;
+  const c = 0.5 - (a + b) / 2;
+  // Row 1 is the perpendicular coordinate, which does not change a linear ramp; this
+  // choice keeps 0 and 90 degrees equal to what Figma writes itself and puts the centre
+  // of the node on the line y = 0.5.
+  const f = 0.5 - (a - b) / 2;
+  return [[round10(a), round10(b), round10(c)], [round10(-b), round10(a), round10(f)]];
+};
+
+const PAINT_TYPES = ["SOLID", "GRADIENT_LINEAR", "GRADIENT_RADIAL"];
+
+// `size` ({width, height}, optional) is the node the gradient will sit on.
+const buildPaint = (paint, label, size) => {
+  if (!isPlainObject(paint)) throw new Error(`${label} must be an object`);
+  if (!PAINT_TYPES.includes(paint.type)) {
+    throw new Error(`${label}.type must be SOLID, GRADIENT_LINEAR or GRADIENT_RADIAL, got: ${String(paint.type)}`);
+  }
+  if (paint.opacity !== undefined && !(isNumber(paint.opacity) && paint.opacity >= 0 && paint.opacity <= 1)) {
+    throw new Error(`${label}.opacity must be a number from 0 to 1`);
+  }
+  const opacity = paint.opacity === undefined ? 1 : paint.opacity;
+
+  if (paint.type === "SOLID") {
+    const { r, g, b, a } = parseHexColor(paint.color, `${label}.color`);
+    return { type: "SOLID", color: { r, g, b }, opacity: opacity * a };
+  }
+
+  if (paint.type === "GRADIENT_LINEAR" && paint.angle !== undefined && !isNumber(paint.angle)) {
+    throw new Error(`${label}.angle must be a number`);
+  }
+  if (!Array.isArray(paint.stops) || paint.stops.length < 2) {
+    throw new Error(`${label}.stops must be an array of at least 2 stops`);
+  }
+  const stops = paint.stops.map((stop, j) => {
+    const stopLabel = `${label}.stops[${j}]`;
+    if (!isPlainObject(stop)) throw new Error(`${stopLabel} must be an object`);
+    const color = parseHexColor(stop.color, `${stopLabel}.color`);
+    if (!(isNumber(stop.position) && stop.position >= 0 && stop.position <= 1)) {
+      throw new Error(`${stopLabel}.position must be a number from 0 to 1`);
+    }
+    return { position: stop.position, color };
+  });
+  stops.sort((p, q) => p.position - q.position);
+  const gradientTransform = paint.type === "GRADIENT_LINEAR"
+    ? gradientTransformFromAngle(paint.angle === undefined ? 0 : paint.angle, size && size.width, size && size.height)
+    : [[1, 0, 0], [0, 1, 0]];
+  return { type: paint.type, gradientTransform, gradientStops: stops, opacity };
+};
+
+// `label` is the argument name ("fills" or "strokes"). An empty array means no paints.
+const buildPaints = (paints, label, size) => {
+  if (!Array.isArray(paints)) throw new Error(`${label} must be an array of paints`);
+  return paints.map((paint, i) => buildPaint(paint, `${label}[${i}]`, size));
+};
+
+const SHADOW_TYPES = ["DROP_SHADOW", "INNER_SHADOW"];
+const BLUR_TYPES = ["LAYER_BLUR", "BACKGROUND_BLUR"];
+
+const buildEffect = (effect, label) => {
+  if (!isPlainObject(effect)) throw new Error(`${label} must be an object`);
+  const isShadow = SHADOW_TYPES.includes(effect.type);
+  if (!isShadow && !BLUR_TYPES.includes(effect.type)) {
+    throw new Error(`${label}.type must be DROP_SHADOW, INNER_SHADOW, LAYER_BLUR or BACKGROUND_BLUR, got: ${String(effect.type)}`);
+  }
+  if (!(isNumber(effect.radius) && effect.radius >= 0)) throw new Error(`${label}.radius must be a number of 0 or more`);
+  if (!isShadow) return { type: effect.type, radius: effect.radius, visible: true };
+
+  const color = parseHexColor(effect.color, `${label}.color`);
+  const optional = (key) => {
+    if (effect[key] === undefined) return 0;
+    if (!isNumber(effect[key])) throw new Error(`${label}.${key} must be a number`);
+    return effect[key];
+  };
+  return {
+    type: effect.type,
+    color,
+    offset: { x: optional("offsetX"), y: optional("offsetY") },
+    radius: effect.radius,
+    spread: optional("spread"),
+    visible: true,
+    blendMode: "NORMAL",
+  };
+};
+
+const buildEffects = (effects, label) => {
+  if (!Array.isArray(effects)) throw new Error(`${label} must be an array of effects`);
+  return effects.map((effect, i) => buildEffect(effect, `${label}[${i}]`));
+};
+
 // describeError turns anything thrown into readable text. Figma's sandbox can
 // reject with values that are not Error instances (a failed fetch), and
 // String() of those is "[object Object]".
