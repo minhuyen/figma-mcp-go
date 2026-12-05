@@ -6,6 +6,18 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+### Added
+
+- `create_frame` creates a frame with an explicit `width` and `height`, `fills`, `cornerRadius` and `clipsContent` (default true), in `parentId` (a page, frame, section, group or component) or on the current page. `create_shape` creates a `RECTANGLE` or `ELLIPSE` with `fills`, `strokes` and `strokeWeight`, `cornerRadius` (rectangles only), `opacity` and `effects`. `create_text` creates a text layer: `fontFamily` (default Inter), `fontStyle` (default Regular), `fontSize`, `fills` (default black), `textAlignHorizontal`, `lineHeight` and `letterSpacing` in px; with `width` it is fixed-width and auto-height so it wraps, without it one line of auto width. The font is loaded first, and one that is not installed is refused with the installed styles of that family, as `set_text_style` does. Each returns the layer's id, name, type, parentId and bounds.
+- `update_node` changes any of `name`, `x`, `y`, `width`, `height`, `scale` (Figma's `rescale`, to shrink an instance such as a device mockup proportionally; not with width or height), `fills`, `strokes`, `strokeWeight`, `cornerRadius`, `opacity`, `effects`, `visible` and `rotation` of one node. A field the node type does not support (fills on a group, a corner radius on an ellipse) refuses the whole call with the node type, and nothing is applied; if Figma refuses a step, the earlier steps are put back.
+- `fills` and `strokes` take `SOLID` (`#RRGGBB` or `#RRGGBBAA`, optional `opacity`), `GRADIENT_LINEAR` (`angle` in degrees, 0 = left to right, 90 = top to bottom, measured in pixels so 45 is a true diagonal on a wide frame) and `GRADIENT_RADIAL` (centered) paints; `[]` clears them. `effects` take `DROP_SHADOW` and `INNER_SHADOW` (`color`, `offsetX`, `offsetY`, `radius`, `spread`), `LAYER_BLUR` and `BACKGROUND_BLUR` (`radius`). One parser serves all four tools.
+- The server `instructions` describe building a layout from scratch with these tools.
+
+### Notes
+
+- Layers inside an instance can be edited with `update_node`. Paint changes are allowed by Figma; geometry changes (`x`, `y`, size, `scale`, `rotation`) are passed to Figma rather than refused up front. If Figma throws, the call is rolled back and the error is returned.
+- Not checked against a live Figma yet: the unit tests run the plugin against a stub of the Plugin API, so how Figma itself treats the gradient transforms, effect objects and text auto-resize order still needs a run in Figma Desktop.
+
 ## [0.4.0] - 2026-12-05
 
 ### Added
