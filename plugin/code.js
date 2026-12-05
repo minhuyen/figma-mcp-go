@@ -118,6 +118,21 @@ const loadFontsOf = async (node) => {
   await Promise.all(fonts.map((font) => figma.loadFontAsync(font)));
 };
 
+// Loads a font ({family, style}); when it is not installed, throws an error that lists
+// the styles of that family which are.
+const loadFontOrExplain = async (font) => {
+  try {
+    await figma.loadFontAsync(font);
+  } catch (error) {
+    const fonts = await figma.listAvailableFontsAsync();
+    const styles = fonts.filter((f) => f.fontName.family === font.family).map((f) => f.fontName.style);
+    const hint = styles.length > 0
+      ? `available ${font.family} styles: ${styles.join(", ")}`
+      : `no font family named ${font.family} is installed`;
+    throw new Error(`Font ${font.family} ${font.style} is not available (${hint})`);
+  }
+};
+
 // Figma does not let a plugin add or remove children of an instance.
 const isInsideInstance = (node) => {
   for (let p = node.parent; p; p = p.parent) if (p.type === "INSTANCE") return true;
@@ -610,16 +625,7 @@ const handleRequest = async (request) => {
             family: params.fontFamily || current.family,
             style: params.fontStyle || (current ? current.style : "Regular"),
           };
-          try {
-            await figma.loadFontAsync(font);
-          } catch (error) {
-            const fonts = await figma.listAvailableFontsAsync();
-            const styles = fonts.filter((f) => f.fontName.family === font.family).map((f) => f.fontName.style);
-            const hint = styles.length > 0
-              ? `available ${font.family} styles: ${styles.join(", ")}`
-              : `no font family named ${font.family} is installed`;
-            throw new Error(`Font ${font.family} ${font.style} is not available (${hint})`);
-          }
+          await loadFontOrExplain(font);
         }
 
         if (font) node.fontName = font;
