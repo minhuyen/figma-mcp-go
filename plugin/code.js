@@ -367,6 +367,251 @@ const buildEffects = (effects, label) => {
   return effects.map((effect, i) => buildEffect(effect, `${label}[${i}]`));
 };
 
+// ── Vector paths ─────────────────────────────────────────────────────────────
+// create_shape VECTOR takes any SVG path string. Figma's vectorPaths only accepts
+// absolute M, L, C, Q and Z, so the path is converted: relative commands made absolute,
+// H/V turned into L, S/T into C/Q with the reflected control point, and arcs into cubic
+// curves. The result is moved so its bounding box starts at 0,0 and optionally scaled.
+
+const PATH_COMMANDS = "MLHVCSQTAZ";
+
+// parsePath returns absolute segments: { cmd: "M"|"L"|"C"|"Q"|"Z", pts: [x, y, ...] }.
+const parsePath = (d) => {
+  let i = 0;
+  const fail = (what) => { throw new Error(`path: ${what} at character ${i}`); };
+  const skip = () => { while (i < d.length && /[\s,]/.test(d[i])) i++; };
+  const numberRe = /[+-]?(?:\d+\.?\d*|\.\d+)(?:[eE][+-]?\d+)?/y;
+  const number = () => {
+    skip();
+    numberRe.lastIndex = i;
+    const match = numberRe.exec(d);
+    if (!match) fail("expected a number");
+    const value = parseFloat(match[0]);
+    if (!Number.isFinite(value)) fail("number out of range");
+    i = numberRe.lastIndex;
+    return value;
+  };
+  const flag = () => {
+    skip();
+    if (d[i] !== "0" && d[i] !== "1") fail("expected an arc flag 0 or 1");
+    return d[i++] === "1";
+  };
+
+  const segments = [];
+  let cx = 0, cy = 0, startX = 0, startY = 0;
+  let lastC = null, lastQ = null; // previous control point, for S and T
+  let closed = false;
+  const push = (cmd, pts) => {
+    if (closed && cmd !== "M") segments.push({ cmd: "M", pts: [startX, startY] });
+    closed = false;
+    segments.push({ cmd, pts });
+    cx = pts[pts.length - 2];
+    cy = pts[pts.length - 1];
+  };
+
+  skip();
+  if (d[i] !== "M" && d[i] !== "m") fail("path must start with M");
+  let cmd = null;
+  for (;;) {
+    skip();
+    if (i >= d.length) break;
+    if (/[A-Za-z]/.test(d[i])) {
+      if (!PATH_COMMANDS.includes(d[i].toUpperCase())) fail(`unknown command ${d[i]}`);
+      cmd = d[i++];
+    } else if (cmd === "Z" || cmd === "z") {
+      fail("expected a command after Z");
+    }
+    const upper = cmd.toUpperCase();
+    const rel = cmd !== upper;
+    const ox = rel ? cx : 0, oy = rel ? cy : 0;
+    const point = () => { const x = ox + number(); return [x, oy + number()]; };
+    let c = null, q = null;
+    switch (upper) {
+      case "M": {
+        const [x, y] = point();
+        closed = false;
+        push("M", [x, y]);
+        startX = x; startY = y;
+        cmd = rel ? "l" : "L"; // further pairs are lines
+        break;
+      }
+      case "L": push("L", point()); break;
+      case "H": push("L", [ox + number(), cy]); break;
+      case "V": push("L", [cx, oy + number()]); break;
+      case "C": {
+        const p1 = point(), p2 = point(), p = point();
+        push("C", [...p1, ...p2, ...p]);
+        c = p2;
+        break;
+      }
+      case "S": {
+        const p1 = lastC ? [2 * cx - lastC[0], 2 * cy - lastC[1]] : [cx, cy];
+        const p2 = point(), p = point();
+        push("C", [...p1, ...p2, ...p]);
+        c = p2;
+        break;
+      }
+      case "Q": {
+        const p1 = point(), p = point();
+        push("Q", [...p1, ...p]);
+        q = p1;
+        break;
+      }
+      case "T": {
+        const p1 = lastQ ? [2 * cx - lastQ[0], 2 * cy - lastQ[1]] : [cx, cy];
+        push("Q", [...p1, ...point()]);
+        q = p1;
+        break;
+      }
+      case "A": {
+        const rx = number(), ry = number(), rotation = number();
+        const large = flag(), sweep = flag();
+        const [x, y] = point();
+        const curves = arcToCubics(cx, cy, rx, ry, rotation, large, sweep, x, y);
+        if (curves === null) push("L", [x, y]);
+        else for (const curve of curves) push("C", curve);
+        break;
+      }
+      case "Z":
+        if (!closed) segments.push({ cmd: "Z", pts: [] });
+        cx = startX; cy = startY;
+        closed = true;
+        break;
+    }
+    lastC = c;
+    lastQ = q;
+  }
+  // Keep a moveto only when something is drawn from it, and a Z only after a drawing
+  // command: a stray moveto would stretch the bounding box and Figma has nothing to draw.
+  const drawn = segments.filter((seg, k) => {
+    if (seg.cmd === "M") return ["L", "C", "Q"].includes((segments[k + 1] || {}).cmd);
+    if (seg.cmd === "Z") return segments[k - 1].cmd !== "M";
+    return true;
+  });
+  if (drawn.length === 0) throw new Error("path draws nothing: give at least one line or curve after M");
+  return drawn;
+};
+
+// arcToCubics converts an SVG arc (endpoint form, SVG 1.1 F.6.5) into cubic curves of at
+// most a quarter turn each; null means the arc is a straight line (a zero radius).
+const arcToCubics = (x1, y1, rx, ry, rotation, large, sweep, x2, y2) => {
+  if (x1 === x2 && y1 === y2) return [];
+  rx = Math.abs(rx);
+  ry = Math.abs(ry);
+  if (rx === 0 || ry === 0) return null;
+  const phi = (rotation * Math.PI) / 180;
+  const cos = Math.cos(phi), sin = Math.sin(phi);
+  const dx = (x1 - x2) / 2, dy = (y1 - y2) / 2;
+  const x1p = cos * dx + sin * dy, y1p = -sin * dx + cos * dy;
+  const lambda = (x1p * x1p) / (rx * rx) + (y1p * y1p) / (ry * ry);
+  if (lambda > 1) { rx *= Math.sqrt(lambda); ry *= Math.sqrt(lambda); }
+  const num = rx * rx * ry * ry - rx * rx * y1p * y1p - ry * ry * x1p * x1p;
+  const den = rx * rx * y1p * y1p + ry * ry * x1p * x1p;
+  const coef = (large === sweep ? -1 : 1) * Math.sqrt(Math.max(0, num / den));
+  const cxp = (coef * rx * y1p) / ry, cyp = (-coef * ry * x1p) / rx;
+  const centerX = cos * cxp - sin * cyp + (x1 + x2) / 2;
+  const centerY = sin * cxp + cos * cyp + (y1 + y2) / 2;
+  const angle = (ux, uy, vx, vy) => Math.atan2(ux * vy - uy * vx, ux * vx + uy * vy);
+  const ux = (x1p - cxp) / rx, uy = (y1p - cyp) / ry;
+  const theta1 = angle(1, 0, ux, uy);
+  let delta = angle(ux, uy, (-x1p - cxp) / rx, (-y1p - cyp) / ry);
+  if (!sweep && delta > 0) delta -= 2 * Math.PI;
+  else if (sweep && delta < 0) delta += 2 * Math.PI;
+
+  const count = Math.max(1, Math.ceil(Math.abs(delta) / (Math.PI / 2) - 1e-9));
+  const step = delta / count;
+  const t = (4 / 3) * Math.tan(step / 4);
+  const at = (th) => [
+    centerX + rx * cos * Math.cos(th) - ry * sin * Math.sin(th),
+    centerY + rx * sin * Math.cos(th) + ry * cos * Math.sin(th),
+  ];
+  const tangent = (th) => [
+    -rx * cos * Math.sin(th) - ry * sin * Math.cos(th),
+    -rx * sin * Math.sin(th) + ry * cos * Math.cos(th),
+  ];
+  const curves = [];
+  for (let k = 0; k < count; k++) {
+    const a = theta1 + k * step, b = a + step;
+    const [px, py] = at(a), [tx1, ty1] = tangent(a);
+    const [qx, qy] = k === count - 1 ? [x2, y2] : at(b);
+    const [tx2, ty2] = tangent(b);
+    curves.push([px + t * tx1, py + t * ty1, qx - t * tx2, qy - t * ty2, qx, qy]);
+  }
+  return curves;
+};
+
+// pathBounds is the extent of the drawn path: curve extrema, not control points.
+const pathBounds = (segments) => {
+  let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
+  const add = (x, y) => {
+    minX = Math.min(minX, x); maxX = Math.max(maxX, x);
+    minY = Math.min(minY, y); maxY = Math.max(maxY, y);
+  };
+  // Parameters in (0, 1) where one axis of a curve turns around.
+  const cubicRoots = (p0, p1, p2, p3) => {
+    const a = -p0 + 3 * p1 - 3 * p2 + p3, b = 2 * (p0 - 2 * p1 + p2), c = p1 - p0;
+    if (Math.abs(a) < 1e-12) return Math.abs(b) < 1e-12 ? [] : [-c / b];
+    const disc = b * b - 4 * a * c;
+    if (disc < 0) return [];
+    const r = Math.sqrt(disc);
+    return [(-b + r) / (2 * a), (-b - r) / (2 * a)];
+  };
+  const cubicAt = (p0, p1, p2, p3, t) => {
+    const s = 1 - t;
+    return s * s * s * p0 + 3 * s * s * t * p1 + 3 * s * t * t * p2 + t * t * t * p3;
+  };
+  let x0 = 0, y0 = 0;
+  for (const { cmd, pts } of segments) {
+    if (cmd === "Z") continue;
+    if (cmd === "C" || cmd === "Q") {
+      // A quadratic is the cubic with controls 2/3 of the way to its control point.
+      const [x1, y1, x2, y2] = cmd === "C" ? pts : [
+        x0 + (2 / 3) * (pts[0] - x0), y0 + (2 / 3) * (pts[1] - y0),
+        pts[2] + (2 / 3) * (pts[0] - pts[2]), pts[3] + (2 / 3) * (pts[1] - pts[3]),
+      ];
+      const [x3, y3] = pts.slice(-2);
+      const roots = [...cubicRoots(x0, x1, x2, x3), ...cubicRoots(y0, y1, y2, y3)];
+      for (const t of roots) {
+        if (t > 0 && t < 1) add(cubicAt(x0, x1, x2, x3, t), cubicAt(y0, y1, y2, y3, t));
+      }
+    }
+    [x0, y0] = pts.slice(-2);
+    add(x0, y0);
+  }
+  return { x: minX, y: minY, width: maxX - minX, height: maxY - minY };
+};
+
+// Rounded to 4 decimals so the data stays short (and small values never print as 1e-7).
+const formatPathNumber = (v) => {
+  const r = Math.round(v * 10000) / 10000;
+  return String(Object.is(r, -0) ? 0 : r);
+};
+
+// buildVectorPath checks a VECTOR's path, width and height and returns Figma path data
+// with its bounding box at 0,0, scaled to width/height (one of them: proportionally).
+const buildVectorPath = (params) => {
+  if (typeof params.path !== "string" || params.path.trim() === "") {
+    throw new Error("path is required for VECTOR: SVG path data, e.g. 'M0 0 L10 0 L5 8 Z'");
+  }
+  for (const key of ["width", "height"]) {
+    if (params[key] !== undefined && !(isNumber(params[key]) && params[key] > 0)) throw new Error(`${key} must be a number greater than 0`);
+  }
+  const segments = parsePath(params.path);
+  const box = pathBounds(segments);
+  for (const key of ["width", "height"]) {
+    if (params[key] !== undefined && box[key] === 0) throw new Error(`the path has no ${key} to scale; omit ${key}`);
+  }
+  let sx = 1, sy = 1;
+  if (params.width !== undefined) sx = params.width / box.width;
+  if (params.height !== undefined) sy = params.height / box.height;
+  if (params.width === undefined && params.height !== undefined) sx = sy;
+  if (params.height === undefined && params.width !== undefined) sy = sx;
+  const data = segments.map(({ cmd, pts }) => [cmd, ...pts.map((v, k) => formatPathNumber(
+    k % 2 === 0 ? (v - box.x) * sx : (v - box.y) * sy,
+  ))].join(" ")).join(" ");
+  return { data, size: { width: box.width * sx, height: box.height * sy } };
+};
+
 // ── Creating nodes ───────────────────────────────────────────────────────────
 
 const requireSize = (params) => {
@@ -1033,11 +1278,19 @@ const handleRequest = async (request) => {
 
       case "create_shape": {
         const params = request.params || {};
-        if (params.shape !== "RECTANGLE" && params.shape !== "ELLIPSE") {
-          throw new Error(`shape must be RECTANGLE or ELLIPSE, got: ${String(params.shape)}`);
+        const kind = params.shape;
+        if (kind !== "RECTANGLE" && kind !== "ELLIPSE" && kind !== "VECTOR") {
+          throw new Error(`shape must be RECTANGLE, ELLIPSE or VECTOR, got: ${String(kind)}`);
         }
-        const size = requireSize(params);
-        if (params.cornerRadius !== undefined && params.shape !== "RECTANGLE") throw new Error("cornerRadius applies to RECTANGLE only");
+        for (const key of ["path", "windingRule"]) {
+          if (params[key] !== undefined && kind !== "VECTOR") throw new Error(`${key} applies to VECTOR only`);
+        }
+        if (params.windingRule !== undefined && params.windingRule !== "NONZERO" && params.windingRule !== "EVENODD") {
+          throw new Error(`windingRule must be NONZERO or EVENODD, got: ${String(params.windingRule)}`);
+        }
+        if (params.cornerRadius !== undefined && kind !== "RECTANGLE") throw new Error("cornerRadius applies to RECTANGLE only");
+        const vector = kind === "VECTOR" ? buildVectorPath(params) : null;
+        const size = vector ? vector.size : requireSize(params);
         checkNumberInRange(params.cornerRadius, "cornerRadius", 0);
         if (params.strokeWeight !== undefined && params.strokes === undefined) throw new Error("strokeWeight needs strokes");
         checkNumberInRange(params.strokeWeight, "strokeWeight", 0);
@@ -1048,10 +1301,12 @@ const handleRequest = async (request) => {
         const target = await resolveParent(params.parentId);
         const { x, y } = positionOf(params);
 
-        const shape = params.shape === "RECTANGLE" ? figma.createRectangle() : figma.createEllipse();
+        const shape = kind === "RECTANGLE" ? figma.createRectangle() : kind === "ELLIPSE" ? figma.createEllipse() : figma.createVector();
         placeNew(shape, target, () => {
-          shape.name = typeof params.name === "string" && params.name !== "" ? params.name : (params.shape === "RECTANGLE" ? "Rectangle" : "Ellipse");
-          shape.resize(size.width, size.height);
+          const defaultName = { RECTANGLE: "Rectangle", ELLIPSE: "Ellipse", VECTOR: "Vector" }[kind];
+          shape.name = typeof params.name === "string" && params.name !== "" ? params.name : defaultName;
+          if (vector) shape.vectorPaths = [{ windingRule: params.windingRule || "NONZERO", data: vector.data }];
+          else shape.resize(size.width, size.height);
           shape.x = x;
           shape.y = y;
           if (fills) shape.fills = fills;
