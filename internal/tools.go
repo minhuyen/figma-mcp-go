@@ -315,23 +315,25 @@ func RegisterTools(s *server.MCPServer, node *Node) {
 	), makeEditHandler(node, "create_frame", "parentId", "name", "x", "y", "width", "height", "fills", "cornerRadius", "clipsContent"))
 
 	s.AddTool(mcp.NewTool("create_shape",
-		mcp.WithDescription("Create a rectangle or an ellipse with an explicit size. Goes into parentId, or the current page. Unset properties keep Figma's defaults; pass fills [] or strokes [] for none. "+paintHelp+" "+effectHelp+" Inputs are checked before anything is created; one Cmd+Z undoes the call. Returns the shape's id, name, type, parentId and bounds."),
-		mcp.WithString("shape", mcp.Required(), mcp.Description("RECTANGLE or ELLIPSE")),
+		mcp.WithDescription("Create a rectangle, an ellipse or a vector path. Goes into parentId, or the current page. A RECTANGLE or ELLIPSE needs width and height. A VECTOR takes SVG path data in path (any commands, relative or absolute, arcs included, e.g. an icon's <path d>); its bounding box is placed at x, y, and width and/or height scale it (one alone keeps the proportions; neither keeps the path's own size). Unset properties keep Figma's defaults; pass fills [] or strokes [] for none. "+paintHelp+" "+effectHelp+" Inputs are checked before anything is created; one Cmd+Z undoes the call. Returns the shape's id, name, type, parentId and bounds."),
+		mcp.WithString("shape", mcp.Required(), mcp.Description("RECTANGLE, ELLIPSE or VECTOR")),
 		mcp.WithString("parentId",
 			mcp.Description("Optional PAGE, FRAME, SECTION, GROUP or COMPONENT to create the shape in, colon format (default: the current page)."),
 		),
-		mcp.WithString("name", mcp.Description("Name of the new shape (default 'Rectangle' or 'Ellipse')")),
+		mcp.WithString("name", mcp.Description("Name of the new shape (default 'Rectangle', 'Ellipse' or 'Vector')")),
 		mcp.WithNumber("x", mcp.Description("X position relative to the parent (default 0)")),
 		mcp.WithNumber("y", mcp.Description("Y position relative to the parent (default 0)")),
-		mcp.WithNumber("width", mcp.Required(), mcp.Description("Width in px, greater than 0")),
-		mcp.WithNumber("height", mcp.Required(), mcp.Description("Height in px, greater than 0")),
+		mcp.WithNumber("width", mcp.Description("Width in px, greater than 0; required for RECTANGLE and ELLIPSE, optional for VECTOR")),
+		mcp.WithNumber("height", mcp.Description("Height in px, greater than 0; required for RECTANGLE and ELLIPSE, optional for VECTOR")),
+		mcp.WithString("path", mcp.Description("VECTOR only: SVG path data, e.g. 'M0 0 L10 0 L5 8 Z' or 'M12 2a10 10 0 1 0 0 20a10 10 0 1 0 0-20z'. Several subpaths may share one path.")),
+		mcp.WithString("windingRule", mcp.Description("VECTOR only: NONZERO (default) or EVENODD, how overlapping subpaths fill (EVENODD cuts holes like SVG fill-rule=evenodd)")),
 		mcp.WithArray("fills", mcp.Description("Array of paints; [] clears the fills.")),
 		mcp.WithArray("strokes", mcp.Description("Array of paints for the outline; [] for none.")),
 		mcp.WithNumber("strokeWeight", mcp.Description("Stroke width in px, 0 or more; needs strokes")),
 		mcp.WithNumber("cornerRadius", mcp.Description("Corner radius in px, 0 or more; RECTANGLE only")),
 		mcp.WithNumber("opacity", mcp.Description("Layer opacity from 0 to 1")),
 		mcp.WithArray("effects", mcp.Description("Array of effects, e.g. [{\"type\":\"DROP_SHADOW\",\"color\":\"#00000040\",\"offsetX\":0,\"offsetY\":24,\"radius\":48}]. [] clears the effects.")),
-	), makeEditHandler(node, "create_shape", "shape", "parentId", "name", "x", "y", "width", "height", "fills", "strokes", "strokeWeight", "cornerRadius", "opacity", "effects"))
+	), makeEditHandler(node, "create_shape", "shape", "parentId", "name", "x", "y", "width", "height", "path", "windingRule", "fills", "strokes", "strokeWeight", "cornerRadius", "opacity", "effects"))
 
 	s.AddTool(mcp.NewTool("create_text",
 		mcp.WithDescription("Create a text layer. Loads the font first; a font that is not installed is refused with the styles of that family that are (nothing is created). Without width the text is one line of auto width; with width it is fixed-width, auto-height and wraps. Goes into parentId, or the current page. "+paintHelp+" Inputs are checked before anything is created; one Cmd+Z undoes the call. Returns the text layer's id, name, type, parentId and bounds."),

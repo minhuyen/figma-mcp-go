@@ -120,7 +120,7 @@ These tools change the open Figma file.
 | `delete_nodes` | Delete nodes after checking every ID (no pages, no layers inside instances); one Cmd+Z restores them |
 | `set_text_style` | Change the font family, style and/or size of a TEXT node; a font that is not installed is refused with the styles that are |
 | `create_frame` | Create a frame with an explicit size, fills (solid or gradient), corner radius and clipping, on the page or inside a frame, section, group or component |
-| `create_shape` | Create a rectangle or ellipse with fills, strokes, corner radius (rectangle only), opacity and effects |
+| `create_shape` | Create a rectangle, ellipse or vector (any SVG path data, e.g. an icon's `<path d>`) with fills, strokes, corner radius (rectangle only), opacity and effects |
 | `create_text` | Create a text layer: font family and style (a missing font is refused with the installed styles), size, color, alignment, line height, letter spacing; with `width` it wraps, without it it is one line |
 | `update_node` | Change name, position, size, `scale` (proportional, for instances such as device mockups), fills, strokes, stroke weight, corner radius, opacity, effects, visibility and rotation of one node; a field the node type does not support refuses the whole call |
 
@@ -136,6 +136,13 @@ These tools change the open Figma file.
 // effects
 [{ "type": "DROP_SHADOW", "color": "#00000040", "offsetX": 0, "offsetY": 24, "radius": 48, "spread": 0 },
  { "type": "LAYER_BLUR", "radius": 40 }]   // also INNER_SHADOW and BACKGROUND_BLUR
+```
+
+A `VECTOR` takes SVG path data in `path`: relative or absolute commands, `H`/`V`, `S`/`T` and arcs are converted to the absolute `M`/`L`/`C`/`Q`/`Z` that Figma stores. The path's bounding box goes at `x`, `y`; `width` and/or `height` scale it (one alone keeps the proportions). `windingRule` `EVENODD` cuts holes where subpaths overlap.
+
+```jsonc
+{ "shape": "VECTOR", "path": "M12 2a10 10 0 1 0 0 20a10 10 0 1 0 0-20zM12 7v6l4 2", "width": 48,
+  "strokes": [{ "type": "SOLID", "color": "#111111" }], "strokeWeight": 2, "fills": [] }
 ```
 
 A typical from-scratch build: `create_frame` (3840 x 1646, gradient fill), then `create_shape` and `create_text` into it with `parentId`, then `duplicate_nodes` a device mockup into it and `update_node` with `scale` to shrink it. Positions are relative to the parent.

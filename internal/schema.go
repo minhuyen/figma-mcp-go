@@ -223,7 +223,7 @@ func ValidateRPC(tool string, nodeIDs []string, params map[string]interface{}) s
 		}
 
 	case "create_frame":
-		if msg := validateNewNodeBox(params); msg != "" {
+		if msg := validateNewNodeBox(params, true); msg != "" {
 			return msg
 		}
 		if msg := validatePaints(params, "fills"); msg != "" {
@@ -240,10 +240,20 @@ func ValidateRPC(tool string, nodeIDs []string, params map[string]interface{}) s
 
 	case "create_shape":
 		shape, _ := params["shape"].(string)
-		if shape != "RECTANGLE" && shape != "ELLIPSE" {
-			return fmt.Sprintf("shape must be RECTANGLE or ELLIPSE, got: %s", describeValue(params["shape"]))
+		if shape != "RECTANGLE" && shape != "ELLIPSE" && shape != "VECTOR" {
+			return fmt.Sprintf("shape must be RECTANGLE, ELLIPSE or VECTOR, got: %s", describeValue(params["shape"]))
 		}
-		if msg := validateNewNodeBox(params); msg != "" {
+		for _, key := range []string{"path", "windingRule"} {
+			if _, ok := params[key]; ok && shape != "VECTOR" {
+				return key + " applies to VECTOR only"
+			}
+		}
+		if shape == "VECTOR" {
+			if msg := validateVectorPath(params); msg != "" {
+				return msg
+			}
+		}
+		if msg := validateNewNodeBox(params, shape != "VECTOR"); msg != "" {
 			return msg
 		}
 		if _, ok := params["cornerRadius"]; ok && shape != "RECTANGLE" {
@@ -471,8 +481,9 @@ func optionalNumbers(params map[string]interface{}, keys ...string) string {
 }
 
 // validateNewNodeBox checks what create_frame and create_shape share: name, parentId, x, y
-// and a required, positive width and height.
-func validateNewNodeBox(params map[string]interface{}) string {
+// and a positive width and height, required when sizeRequired (a VECTOR takes its size
+// from its path).
+func validateNewNodeBox(params map[string]interface{}, sizeRequired bool) string {
 	if v, ok := params["name"]; ok {
 		if _, isStr := v.(string); !isStr {
 			return "name must be a string"
@@ -487,6 +498,9 @@ func validateNewNodeBox(params map[string]interface{}) string {
 	for _, key := range []string{"width", "height"} {
 		v, ok := params[key]
 		if !ok {
+			if !sizeRequired {
+				continue
+			}
 			return fmt.Sprintf("%s is required", key)
 		}
 		n, isNum := v.(float64)
@@ -495,6 +509,27 @@ func validateNewNodeBox(params map[string]interface{}) string {
 		}
 		if n <= 0 {
 			return fmt.Sprintf("%s must be greater than 0", key)
+		}
+	}
+	return ""
+}
+
+// svgPathChars are the characters SVG path data may hold. The plugin parses the path
+// itself (and reports where it is malformed); this only catches what is clearly not one.
+var svgPathChars = regexp.MustCompile(`^[MmLlHhVvCcSsQqTtAaZz0-9eE.,+\-\s]+$`)
+
+// validateVectorPath checks a create_shape VECTOR's path and windingRule.
+func validateVectorPath(params map[string]interface{}) string {
+	path, _ := params["path"].(string)
+	if strings.TrimSpace(path) == "" {
+		return "path is required for VECTOR: SVG path data, e.g. 'M0 0 L10 0 L5 8 Z'"
+	}
+	if !svgPathChars.MatchString(path) {
+		return "path may only contain SVG path commands (M L H V C S Q T A Z, either case) and numbers"
+	}
+	if v, ok := params["windingRule"]; ok {
+		if r, _ := v.(string); r != "NONZERO" && r != "EVENODD" {
+			return fmt.Sprintf("windingRule must be NONZERO or EVENODD, got: %s", describeValue(v))
 		}
 	}
 	return ""
